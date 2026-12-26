@@ -173,8 +173,39 @@ class Test
         Check(pylon.weaponOptions.SequenceEqual(new[]{anchor}),"clean teardown after session switches");
         Check(Plugin.Section("a[b]")!=Plugin.Section("a%005Bb%005D"),"config ID escaping");
     }
+    static void PickerTests()
+    {
+        var one=new WeaponMount{jsonKey="A1",mountName="AIM-9X",ammo=1,mass=70};
+        var four=new WeaponMount{jsonKey="A4",mountName="4x AIM-9X",ammo=4,mass=305};
+        var alternate=new WeaponMount{jsonKey="A4b",mountName="AIM-9X (x4)",ammo=4};
+        var eight=new WeaponMount{jsonKey="A8",mountName="AIM-9X x8",ammo=8};
+        var blocked=new WeaponMount{jsonKey="A50",mountName="AIM-9X x50",ammo=50};
+        foreach(var m in new[]{one,four,alternate,eight,blocked})m.info.missile=true;
+        var choices=new[]{new Rack{Index=0},new Rack{Index=3,Mount=four},new Rack{Index=2,Mount=one},
+            new Rack{Index=4,Mount=alternate},new Rack{Index=9,Mount=eight}};
+        var groups=Picker.Group(choices);
+        Check(groups.Count==1 && groups[0].Name=="AIM-9X","count prefixes and suffixes preserve model numbers");
+        Check(groups[0].Max==8 && groups[0].Capacity=="Max 8 per mount","station maximum ignores unavailable racks");
+        Check(groups[0].Racks.Select(x=>x.Count).SequenceEqual(new[]{1,4,4,8}),"sparse count choices and variants retained");
+        Check(groups[0].Racks.Select(x=>x.Index).SequenceEqual(new[]{2,3,4,9}),"original dropdown indices retained");
+        Check(Picker.Group(new Rack[0]).Count==0,"empty selector");
+        Check(Picker.Group(new[]{new Rack{Mount=blocked}}).Single().Max==50,"existing large rack");
+        alternate.info.nuclear=true;
+        Check(Picker.Group(choices).Count==2,"strategic variant isolated");
+        alternate.info.nuclear=false;alternate.info.missile=false;alternate.info.bomb=true;
+        Check(Picker.Group(choices).Count==2,"different weapon roles kept apart");
+        Check(Picker.Describe(one).Contains("70 kg") && Picker.Describe(one).Contains("Missile"),"weapon metadata fallback");
+        one.description="Mount text";one.info.description="No description";
+        Check(Picker.Describe(one)=="Mount text","placeholder description fallback");
+        one.info.description="Author text";
+        Check(Picker.Describe(one)=="Author text","author text wins");
+        var hardware=new WeaponMount{jsonKey="RadarKit",radar=true,info=null};
+        Check(Picker.Describe(hardware).Contains("RadarKit") && Picker.Group(new[]{new Rack{Mount=hardware}}).Single().Max==0,"equipment without info or ammo");
+        Check(Picker.Describe(null).Length>0,"empty station text");
+    }
     static void Main(string[] args)
     {
+        PickerTests();
         BepInEx.Paths.ConfigPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-results");
         book=Encyclopedia.i=new Encyclopedia();
         FakeSession.Host();var basic=Store("AAM1",200,false); basic.info.missile=true;

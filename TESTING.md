@@ -1,6 +1,11 @@
 # Flight and multiplayer checklist
 
-Version 0.1.1. Offline tests passed with simulated data. Complete these checks in the game before requesting a NOMNOM listing.
+Version 0.2.0. Offline tests passed with simulated data. Complete these checks in the game before requesting a NOMNOM listing.
+
+- [ ] Open and close the planner twice, switch airbases, respawn, and exit to the map. Verify the panels disappear. Check the game UI at your normal scale.
+- [ ] Compare owned, reserved, supply, availability, rank, purchase value and warning indicators against the original menu. Try an unavailable aircraft.
+- [ ] Test one stock and one modded aircraft. Page through both rows, check maximum per mount against the dropdown, and try two racks of the same weapon. Selecting a family alone must leave the preview unchanged.
+- [ ] Verify matching quantities after splitting and linking stations. Check blocked stations, clearing, preset changes, rearming and cargo. Check the fallback for a missing description. If a new combination fails to release or leaves a model attached, record the aircraft, station and mount IDs.
 
 - [ ] Save a baseline loadout. Disable both older plugins. Launch with default settings and confirm the report is generated without new options.
 - [ ] Opt in as host. Log the plan ID, aircraft ID, station index and mount ID. Check the stock selector, a modded aircraft and a disabled aircraft.

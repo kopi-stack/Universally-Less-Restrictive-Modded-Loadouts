@@ -1,12 +1,24 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.1.1 · Nuclear Option 0.35.4 · Experimental**
+**ULRML 0.2.0 · Nuclear Option 0.35.4 · Experimental pre-release**
 
 One BepInEx 5 plugin for mod weapons, multi-store racks, radar jammers and capacitors. Build a makeshift electronic attack aircraft or try weapons from another pack without editing the original mods.
 
-[Download the test DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.1.1.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
+[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.2.0.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
 
 > **Test build.** Compiled against local game assemblies and tested with simulated aircraft, racks and Steam sessions. Live flight, save handling and multiplayer are unverified. Start in a private test mission with a disposable loadout.
+
+## Hangar planner in 0.2.0
+
+Open **Loadout planner** at the top of the hangar. Scroll the left column for aircraft. The silhouette comes from the game's map icon, with the friendly icon as a fallback. Prices are the aircraft purchase value in millions. Rank, owned, reserved (R), supply and availability come from the aircraft and its inventory button. The game still controls selection and the live aircraft preview.
+
+1. Pick a station from the two rows on the right. The arrows page through additional stations.
+2. Hover over a weapon type to see its largest currently listed rack for that station. Click a type to show its real quantities. This step does not equip anything.
+3. Click a quantity to equip that exact rack. The amount applies to one mount. Linked stations can change together. The maximum does not guarantee clearance, funds, required rank, or a safe take-off weight. Different racks can have the same count. Hover for the specific mount ID. **Clear station** uses the native Empty option.
+
+The planner reads the live dropdown, including modded options. It groups by weapon name and role and separates strategic variants. Non-standard names can group poorly. Missing or inconsistent native entries are skipped. Missing descriptions use available category, name, mass or size data. The planner leaves the original pack files unchanged. Hover errors inside existing native plugins can still occur.
+
+**Close planner** for the original controls, all native indicators, fuel, symmetry, presets, cargo, purchase and launch. Check native warnings before flying. Other overlays may overlap this experimental layout. Set **[Hangar] OpenOnEntry = true** to open it automatically or **Planner = false** to disable the integration. Restart after editing. The planner works with standard options even when host additions are off. Audit-only mode disables it.
 
 ## Changes in 0.1.1
 
@@ -22,7 +34,7 @@ One BepInEx 5 plugin for mod weapons, multi-store racks, radar jammers and capac
 3. Start the game, wait for Blueprinter to finish, then exit. Read `BepInEx/config/ULRML/Compatibility.tsv` to see proposed choices and group numbers.
 4. In `BepInEx/config/ulrml.loadouts.cfg`, set **EnableWhenHosting = true** under **[Session]** for a local host, including solo. Restart. Check `BepInEx/LogOutput.log` for **ULRML active**. If the game does not establish a local host, the plugin only proposes changes.
 
-The first scan runs with host changes off. A client with matching settings can still follow an enabled friend. Use **AuditOnly = true** to prevent all changes even when joining a friend. No keybinds are added.
+Hosting defaults to off on a fresh install. Upgrading keeps the existing setting. A client with matching settings can still follow an enabled friend. Use **AuditOnly = true** to prevent all changes even when joining a friend. No keybinds are added.
 
 ## Choose aircraft and equipment
 
@@ -80,4 +92,4 @@ Use Windows PowerShell with the .NET Framework 4 compiler. Run `./test.ps1` for 
 
 **AI-assisted development** — Generative AI contributed substantially to the code, tests, documentation and build. The source is available for review. No third-party game assets, binaries or mod content are included. This independent community project relies on Nuclear Option by Shockfront Studios, BepInEx, Harmony, Blueprinter by nikkorap and the Steamworks integration shipped with the game. Optional content belongs to the respective pack creators.
 
-The [registry manifest](ULRML.json) is prepared for NOMNOM review. Its presence here does not mean the project is listed.
+The [manifest](ULRML.json) describes this pre-release. Publication on GitHub does not imply a NOMM listing.

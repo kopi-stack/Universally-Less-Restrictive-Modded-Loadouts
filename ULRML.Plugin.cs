@@ -8,12 +8,12 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace ULRML
 {
-    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.1.1")]
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.2.0")]
     [BepInIncompatibility("local.universalea.loadouts")]
     [BepInIncompatibility("local.mwcma.compatibility")]
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
@@ -58,6 +58,8 @@ namespace ULRML
             internal Dictionary<int,List<WeaponMount>> Added=new Dictionary<int,List<WeaponMount>>();
         }
 
+        partial void InitHangar();
+        partial void CloseHangar();
         void Awake()
         {
             if (!Config.Bind("General","Enabled",true,"Enable at startup.").Value) return;
@@ -93,7 +95,8 @@ namespace ULRML
                 }
                 start=Time.unscaledTime;
                 active=this;
-                Logger.LogInfo("ULRML 0.1.1 waiting for Blueprinter. AuditOnly="+audit);
+                if(!audit) InitHangar();
+                Logger.LogInfo("ULRML 0.2.0 waiting for Blueprinter. AuditOnly="+audit);
             }
             catch(Exception e)
             {
@@ -473,6 +476,7 @@ namespace ULRML
         }
         void OnDestroy()
         {
+            CloseHangar();
             if(active==this)active=null;
             if(patches!=null)patches.UnpatchSelf();
             DisablePlan();plans.Clear();

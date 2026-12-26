@@ -65,13 +65,13 @@ public class WeaponManager:UnityEngine.Object
 }
 public class Aircraft:UnityEngine.Object {public PowerSupply supply=new PowerSupply(); public PowerSupply GetPowerSupply(){return supply;} public AircraftDefinition definition; public WeaponManager weaponManager;}
 public class WeaponInfo:UnityEngine.Object
-{public UnityEngine.GameObject weaponIcon,weaponPrefab;
+{public string weaponName,shortName,description;public UnityEngine.GameObject weaponIcon,weaponPrefab;
     public bool nuclear,strategic,cargo,troops,sling,gun,energy,jammer,jato,mountedUnit,hideInDisplay,bomb,glideBomb,missile;}
 public class WeaponMount:UnityEngine.Object,INetworkDefinition
 {
     public bool turret,radar,countermeasure,tailHook,slingloadHook,Cargo,Troops,GunAmmo,disabled;
     public int? LookupIndex{get;set;}
-    public string jsonKey,mountName;
+    public string jsonKey,mountName,description;
     public WeaponInfo info=new WeaponInfo();
     public UnityEngine.GameObject prefab=new UnityEngine.GameObject();
     public int ammo;
