@@ -1,16 +1,23 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.1.0 · Nuclear Option 0.35.4 · Experimental**
+**ULRML 0.1.1 · Nuclear Option 0.35.4 · Experimental**
 
 One BepInEx 5 plugin for mod weapons, multi-store racks, radar jammers and capacitors. Build a makeshift electronic attack aircraft or try weapons from another pack without editing the original mods.
 
-[Download the test DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.1.0.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
+[Download the test DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.1.1.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
 
-> **First build.** Compiled against local game assemblies and tested with simulated aircraft, racks and Steam sessions. Live flight, save handling and multiplayer are unverified. Start in a private test mission with a disposable loadout.
+> **Test build.** Compiled against local game assemblies and tested with simulated aircraft, racks and Steam sessions. Live flight, save handling and multiplayer are unverified. Start in a private test mission with a disposable loadout.
+
+## Changes in 0.1.1
+
+- **Session.txt** in `BepInEx/config/ULRML/` distinguishes applied options from proposals. Look for **Active during this run=True** after exiting. The current status returns to INACTIVE on normal shutdown.
+- Inactive sessions leave the AI weapon choices alone. Waiting for Blueprinter or a session is logged as information. A disabled host gets an explicit setup message.
+- The adapter skips new choices that lack the projectile components the stock hangar tooltip reads. Check **tooltip risk** in the report. If hovering still fails, look for **Hangar DisplayInfo failed for** in the BepInEx log. This diagnostic preserves the original exception and leaves existing pack options intact.
+- The plugin restores its edits on quit and avoids calling a stopped Steam client. Everyone in the test session should use the same version.
 
 ## Install
 
-1. Close the game. Disable **MWCMA** and **Universal EA Loadouts** in your mod manager. ULRML declares both incompatible. Keep your old configs for rollback.
+1. Close the game. Replace any older ULRML DLL and keep only one copy. Existing ULRML settings carry over. Disable **MWCMA** and **Universal EA Loadouts** in your mod manager. ULRML declares both incompatible. Keep your old configs for rollback.
 2. Use BepInEx 5 and Blueprinter 2.2.2. Put **ULRML.dll** in `BepInEx/plugins/ULRML/` or import that file through NOMM. Leave your aircraft and weapon packs installed separately.
 3. Start the game, wait for Blueprinter to finish, then exit. Read `BepInEx/config/ULRML/Compatibility.tsv` to see proposed choices and group numbers.
 4. In `BepInEx/config/ulrml.loadouts.cfg`, set **EnableWhenHosting = true** under **[Session]** for a local host, including solo. Restart. Check `BepInEx/LogOutput.log` for **ULRML active**. If the game does not establish a local host, the plugin only proposes changes.

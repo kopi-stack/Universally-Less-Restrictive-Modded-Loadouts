@@ -1,9 +1,10 @@
 # Flight and multiplayer checklist
 
-Version 0.1.0. Offline tests passed with simulated data. Complete these checks in the game before requesting a NOMNOM listing.
+Version 0.1.1. Offline tests passed with simulated data. Complete these checks in the game before requesting a NOMNOM listing.
 
 - [ ] Save a baseline loadout. Disable both older plugins. Launch with default settings and confirm the report is generated without new options.
 - [ ] Opt in as host. Log the plan ID, aircraft ID, station index and mount ID. Check the stock selector, a modded aircraft and a disabled aircraft.
+- [ ] Check Session.txt for ACTIVE in the mission. Hover over new options and watch for the failing mount ID in the BepInEx log. After leaving the game, confirm the status retains the activation history.
 - [ ] With ordinary matching, spawn, release each round, inspect both sides and bay doors, rearm and reload. Repeat with one trial rack at a time. Verify the model disappears, the HUD count changes once per release and the AI retains its original choices.
 - [ ] Compare a known working capacitor and jammer against a newly supported aircraft. Check power, rearming, removal and respawn. Check Skua separately after saving.
 - [ ] In a private Steam session compare the host and friend's plan IDs. Verify matching loadouts, late joins and remote views. Confirm a different plan, absent host plugin, disabled host, expired marker and a non-friend all give the client standard choices. Check leaving and joining another session without restarting.

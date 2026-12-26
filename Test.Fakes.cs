@@ -33,8 +33,8 @@ namespace UnityEngine
     public class Transform:Object {}
     public class GameObject:Object
     {
-        public Aircraft aircraft; public JammingPod jammer;
-        public T GetComponent<T>() where T:class {return aircraft as T;}
+        public Aircraft aircraft; public JammingPod jammer; public Missile missile;public MissileSeeker seeker;
+        public T GetComponent<T>() where T:class {return aircraft as T ?? missile as T ?? seeker as T;}
         public T GetComponentInChildren<T>(bool b) where T:class {if(typeof(T)==typeof(JammingPod))return jammer as T;return aircraft==null ? aircraft as T : (aircraft as T ?? aircraft.weaponManager as T);}
     }
     public static class Time {public static float unscaledTime;}
@@ -65,7 +65,8 @@ public class WeaponManager:UnityEngine.Object
 }
 public class Aircraft:UnityEngine.Object {public PowerSupply supply=new PowerSupply(); public PowerSupply GetPowerSupply(){return supply;} public AircraftDefinition definition; public WeaponManager weaponManager;}
 public class WeaponInfo:UnityEngine.Object
-{public bool nuclear,strategic,cargo,troops,sling,gun,energy,jammer,jato,mountedUnit,hideInDisplay,bomb,glideBomb,missile;}
+{public UnityEngine.GameObject weaponIcon,weaponPrefab;
+    public bool nuclear,strategic,cargo,troops,sling,gun,energy,jammer,jato,mountedUnit,hideInDisplay,bomb,glideBomb,missile;}
 public class WeaponMount:UnityEngine.Object,INetworkDefinition
 {
     public bool turret,radar,countermeasure,tailHook,slingloadHook,Cargo,Troops,GunAmmo,disabled;
@@ -90,3 +91,8 @@ public class HardpointSet
     public float massLimit;
 }
 public class LoadoutSelector{public void ShowHardpoints(){}}
+
+public class MissileSeeker:UnityEngine.Object {}
+public class Missile:UnityEngine.Object {public UnitDefinition definition;}
+public class AircraftSelectionMenu {public void DisplayInfo(WeaponMount w){}}
+public static class SteamManager {public static bool ClientInitialized=true;}

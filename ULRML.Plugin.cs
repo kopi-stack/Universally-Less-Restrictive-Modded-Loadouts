@@ -8,12 +8,12 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyFileVersion("0.1.1.0")]
 
 namespace ULRML
 {
-    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.1.0")]
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.1.1")]
     [BepInIncompatibility("local.universalea.loadouts")]
     [BepInIncompatibility("local.mwcma.compatibility")]
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
@@ -23,6 +23,8 @@ namespace ULRML
         const string Cap="P220_capPack", Internal="Aryx_SmallJammingPod_Internal",
             External="Aryx_SmallJammingPod", Full="JammingPod1";
         static Plugin active;
+        bool quitting;
+        readonly HashSet<string> rejected=new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> originals = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> originalWeapons = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> registered = new HashSet<string>(StringComparer.Ordinal);
@@ -82,13 +84,16 @@ namespace ULRML
                 Patch(typeof(Blueprinter.Ops.EncyclopediaLoader),"AddWeaponMount",new Type[]{typeof(Encyclopedia),typeof(WeaponMount)},null,"AddedWeapon",null);
                 if(!audit)
                 {
+                    // Diagnostic only. Leave the game's exception and other patches intact.
+                    try { Hook(typeof(AircraftSelectionMenu),"DisplayInfo",null,null,"TraceHover"); }
+                    catch(Exception e) { Warn("Hover diagnostics unavailable: "+e.Message); }
                     Hook(typeof(LoadoutSelector),"ShowHardpoints","BeforeHangar",null,null);
                     Hook(typeof(WeaponManager),"SelectAIAircraftWeapons","StartAI",null,"EndAI");
                     Hook(typeof(WeaponChecker),"GetAvailableWeaponsNonAlloc",null,"FilterAI",null);
                 }
                 start=Time.unscaledTime;
                 active=this;
-                Logger.LogInfo("ULRML 0.1.0 waiting for Blueprinter. AuditOnly="+audit);
+                Logger.LogInfo("ULRML 0.1.1 waiting for Blueprinter. AuditOnly="+audit);
             }
             catch(Exception e)
             {
@@ -171,10 +176,46 @@ namespace ULRML
         {
             if(warnings.Add(message)) Logger.LogWarning(message);
         }
+        // In 0.35.4 DisplayInfo reads these components on the prefab root
+        // when the icon and projectile are both present. Other UI paths are valid.
+        internal static string HoverIssue(WeaponMount w)
+        {
+            if(!w || !w.info || !w.info.weaponIcon || w.info.cargo || w.info.troops ||
+                !w.info.weaponPrefab) return null;
+            var prefab=w.info.weaponPrefab;
+            if(!prefab.GetComponent<MissileSeeker>()) return "no MissileSeeker on projectile";
+            var missile=prefab.GetComponent<Missile>();
+            if(!missile) return "no Missile on projectile";
+            return !missile.definition ? "missing missile definition" : null;
+        }
+
+        static void TraceHover(WeaponMount __0,Exception __exception)
+        {
+            if(active==null || __exception==null) return;
+            try
+            {
+                string id=__0 ? __0.jsonKey : "(empty)";
+                active.Warn("Hangar DisplayInfo failed for "+Cell(id)+" ("+__exception.GetType().Name+
+                    "). "+(HoverIssue(__0) ?? "Check the weapon pack and UI patches.")+
+                    " ULRML active="+active.liveEdits+".");
+            }
+            catch { /* Never mask the original exception. */ }
+        }
+
+        bool Screen(WeaponMount w)
+        {
+            if(rejected.Contains(w.jsonKey)) return false;
+            var why=HoverIssue(w);
+            if(why==null) return true;
+            rejected.Add(w.jsonKey);
+            Row("#screen",w.jsonKey,"tooltip risk",why);
+            return false;
+        }
+
         void Update()
         {
-            if(active!=this) return;
-            if(liveEdits && !SamePeer()) DisablePlan();
+            if(active!=this || quitting) return;
+            if(liveEdits && !SamePeer()) { DisablePlan(); Status("Waiting for a connected player."); }
             if(Time.unscaledTime<next) return;
             next=Time.unscaledTime+2f;
             try { Refresh(false); } catch(Exception e) { Warn("Catalogue check failed: "+e.Message); }
@@ -184,12 +225,12 @@ namespace ULRML
             if(Blueprinter.Api.CurrentState!=Blueprinter.Api.State.Ready)
             {
                 DisablePlan();ready=false;
-                if(Time.unscaledTime-start>60f) Warn("No scan. Blueprinter is "+Blueprinter.Api.CurrentState);
+                if(Time.unscaledTime-start>60f) Status("Waiting for Blueprinter ("+Blueprinter.Api.CurrentState+").");
                 return;
             }
             var enc=Encyclopedia.i;
             if(!enc || enc.aircraft==null || enc.weaponMounts==null || enc.IndexLookup==null ||
-                Encyclopedia.WeaponLookup==null || enc.aircraft.Count==0) {DisablePlan();ready=false;return;}
+                Encyclopedia.WeaponLookup==null || enc.aircraft.Count==0) {DisablePlan();ready=false;Status("Waiting for the game catalogue.");return;}
             if(!ready) late=Time.unscaledTime+15;
             if(late>0 && Time.unscaledTime>=late){late=0;dirty=true;}
             if(dirty || !ready || enc!=book || enc.aircraft.Count!=aircraft || enc.weaponMounts.Count!=weapons ||
@@ -201,7 +242,7 @@ namespace ULRML
             if(!pending){SyncPlan();return;}
             if(!immediate && Time.unscaledTime<settle) return;
             pending=false;
-            try { Scan(); SyncPlan(); } catch { DisablePlan();plans.Clear();signature=null;throw; }
+            try { Scan(); SyncPlan(); } catch { DisablePlan();plans.Clear();signature=null;ready=false;Status("Scan failed. See LogOutput.log.");throw; }
         }
         WeaponMount Find(string key,bool enabled)
         {
@@ -209,6 +250,7 @@ namespace ULRML
             WeaponMount w;
             string why=null;
             if(!Encyclopedia.WeaponLookup.TryGetValue(key,out w) || !w || w.jsonKey!=key) why="missing definition";
+            else if(!Screen(w)) why="unsafe tooltip metadata";
             else if(!w.IsAllowed(false) || !w.prefab || w.Cargo || w.Troops || w.turret || w.countermeasure ||
                     w.radar || w.slingloadHook || w.tailHook || !Finite(w.mass) || w.mass<0) why="invalid or disabled equipment";
             else
@@ -288,7 +330,7 @@ namespace ULRML
         }
         void Scan()
         {
-            DisablePlan(); signature=null; plans.Clear();rows.Clear();
+            DisablePlan(); signature=null; plans.Clear();rows.Clear();rejected.Clear();
             rows.Add("Aircraft\tGroup\tStatus\tDetails");
             WeaponMount cap=Find(Cap,caps),inside=Find(Internal,bays),outside=Find(External,pylons),
                 large=Find(Full,pylons && full);
@@ -330,10 +372,12 @@ namespace ULRML
                 Config.Save();
             }
             finally {Config.SaveOnConfigSet=auto;}
+            proposed=total;
             signature=Fingerprint();
             string summary=String.Format("ULRML: {0} definitions, {1} candidates, {2} aircraft with {3} {4} options.",
                 list.Count,count,changed,total,"proposed");
-            Logger.LogInfo(summary);
+            if(signature!=lastScan) Logger.LogInfo(summary);
+            lastScan=signature;
             Row("#summary","-",audit?"audit":"plan",summary+" "+signature);
             try
             {
@@ -353,7 +397,7 @@ namespace ULRML
         static void BeforeHangar(Aircraft ___aircraft)
         {
             var p=active;
-            if(p==null || !___aircraft) return;
+            if(p==null || p.quitting || !___aircraft) return;
             try { p.Refresh(true);if(p.liveEdits && p.Permitted())p.Preview(___aircraft); }
             catch(Exception e) {p.Warn("Preview skipped: "+e.Message);}
         }
@@ -387,7 +431,7 @@ namespace ULRML
         static void StartAI(WeaponManager __instance,Aircraft ___aircraft,out bool __state)
         {
             __state=false;
-            if(active==null || !__instance) return;
+            if(active==null || !active.liveEdits || !__instance) return;
             try
             {
                 var ac=___aircraft ? ___aircraft : __instance.GetComponentInParent<Aircraft>();
@@ -400,7 +444,7 @@ namespace ULRML
         }
         static void FilterAI(HardpointSet __1,List<WeaponMount> __5)
         {
-            if(active==null || ai==null || ai.Count==0 || __1==null || __5==null) return;
+            if(active==null || !active.liveEdits || ai==null || ai.Count==0 || __1==null || __5==null) return;
             var plan=ai.Peek();
             if(plan==null || plan.Groups==null) return;
             int i=Array.IndexOf(plan.Groups,__1);
@@ -421,11 +465,17 @@ namespace ULRML
             }
             edits.Clear();
         }
+        void OnApplicationQuit()
+        {
+            quitting=true;
+            DisablePlan();
+            Status("Stopped. Original options restored.");
+        }
         void OnDestroy()
         {
             if(active==this)active=null;
             if(patches!=null)patches.UnpatchSelf();
-            DisablePlan();Withdraw();plans.Clear();
+            DisablePlan();plans.Clear();
         }
     }
 }

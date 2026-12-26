@@ -63,6 +63,10 @@ class Test
         var w=Store(key,mass,false);
         w.info.bomb=true;w.ammo=count;return w;
     }
+    static string Status()
+    {
+        return File.ReadAllText(Path.Combine(BepInEx.Paths.ConfigPath,"ULRML","Session.txt"));
+    }
     static void RackAndSessionTests()
     {
         FakeSession.Host();
@@ -93,11 +97,28 @@ class Test
         var nuke=Bomb("Flagged",1,1);nuke.info.nuclear=true;
         var mismatch=Bomb("BadIndex",2,220);mismatch.LookupIndex=0;
         var over=Bomb("TooHeavy",1,650);
+        var risk=Bomb("TooltipRisk",2,100);
+        var prefab=risk.info.weaponPrefab=new UnityEngine.GameObject();
+        Check(Plugin.HoverIssue(risk)==null,"no icon uses ordinary display path");
+        risk.info.weaponIcon=new UnityEngine.GameObject();
+        Check(Plugin.HoverIssue(risk).Contains("MissileSeeker"),"missing seeker detected");
+        prefab.seeker=new MissileSeeker();
+        Check(Plugin.HoverIssue(risk).Contains("no Missile"),"missing projectile component detected");
+        prefab.missile=new Missile();
+        Check(Plugin.HoverIssue(risk).Contains("definition"),"missing missile definition detected");
+        prefab.missile.definition=new UnitDefinition();
+        Check(Plugin.HoverIssue(risk)==null,"complete tooltip permitted");
+        prefab.seeker=null;
         var many=Bomb("TooMany",9,250);
-        var source=Station("External Pylon",anchor,two,four,six,eight,bad,nuke,mismatch,over,many);
+        var source=Station("External Pylon",anchor,two,four,six,eight,bad,nuke,mismatch,over,many,risk);
         Make("Donor",source,Station("Internal bay",anchor,fifty));
         Call("Refresh",true);
         Check(pylon.weaponOptions.Count==1 && SteamFriends.Data==null,"host must explicitly opt in");
+        Check(Status().Contains("0 applied") && Status().Contains("EnableWhenHosting = true"),"inactive host receives actionable status");
+        var inactive=book.aircraft.First(d=>d.jsonKey=="NewPlane").unitPrefab.aircraft;
+        var state=new object[]{inactive.weaponManager,inactive,null};
+        Call("StartAI",state);
+        Check(!(bool)state[2],"no AI scope while host disabled");
         Call("OnDestroy");
         p=new Plugin();
         var config=p.Config.Settings;
@@ -111,6 +132,11 @@ class Test
         foreach(var d in book.aircraft.Skip(1))Call("AddedUnit",book,d);
         foreach(var w in book.weaponMounts.Skip(2))Call("AddedWeapon",book,w);
         Call("Refresh",true);
+        Check(Status().StartsWith("ACTIVE") && Status().Contains("Active during this run=True"),"applied status recorded");
+        Check(!pylon.weaponOptions.Contains(risk) && source.weaponOptions.Contains(risk),"tooltip exclusion preserves donor original");
+        Check(File.ReadAllText(Path.Combine(BepInEx.Paths.ConfigPath,"ULRML","Compatibility.tsv")).Contains("TooltipRisk\ttooltip risk"),"tooltip risk in report");
+        Call("TraceHover",risk,new NullReferenceException());
+        Call("TraceHover",risk,new NullReferenceException());
         Check(normal.weaponOptions.SequenceEqual(new[]{anchor,two}),"future family discovered, strict count ceiling");
         Check(pylon.weaponOptions.Contains(four) && pylon.weaponOptions.Contains(six) && pylon.weaponOptions.Contains(eight),"4 trial, 6 and 8 exact approvals");
         Check(pylon.weaponOptions.Count==5 && !pylon.weaponOptions.Contains(fifty),"external excludes over-limit, nuclear, disabled, invalid and internal mounts");
@@ -123,6 +149,7 @@ class Test
         Check(token!=null && token.Length==69,"host publishes the effective plan");
         var net=NetworkManagerNuclearOption.i;
         net.Client.IsConnected=false;Call("Update");
+        Check(Status().StartsWith("INACTIVE") && Status().Contains("Active during this run=True"),"disconnected status retains history");
         Check(pylon.weaponOptions.Count==1 && SteamFriends.Data==null,"disconnect rolls back and withdraws marker");
         net.Client.IsConnected=true;net.Client.IsHost=false;net.Server.Active=false;
         Call("Refresh",true);Check(pylon.weaponOptions.Count==1,"unmodded host denied");
@@ -139,6 +166,9 @@ class Test
         source.weaponOptions.Remove(four);
         book.weaponMounts.Remove(four);Encyclopedia.WeaponLookup.Remove(four.jsonKey);
         Call("Refresh",true);Check(!pylon.weaponOptions.Contains(four) && pylon.weaponOptions.Contains(two),"removed donor no longer offered");
+        SteamManager.ClientInitialized=false;SteamFriends.Data="untouched";
+        Call("OnApplicationQuit");Call("Update");
+        Check(pylon.weaponOptions.Count==1 && SteamFriends.Data=="untouched" && Status().Contains("Stopped"),"quit restores options without calling a stopped Steam client");
         Call("OnDestroy");
         Check(pylon.weaponOptions.SequenceEqual(new[]{anchor}),"clean teardown after session switches");
         Check(Plugin.Section("a[b]")!=Plugin.Section("a%005Bb%005D"),"config ID escaping");

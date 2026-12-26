@@ -13,8 +13,28 @@ namespace ULRML
 {
     public sealed partial class Plugin
     {
-        const string PresenceKey="ulrml_010";
-        string signature;
+        const string PresenceKey="ulrml_011";
+        string signature,lastScan,lastStatus;
+        int proposed;
+        bool everActive;
+        void Status(string reason)
+        {
+            string status=(liveEdits?"ACTIVE":"INACTIVE")+" | "+reason+" | "+
+                (liveEdits?proposed:0)+" applied, "+proposed+" proposed. Active during this run="+everActive+
+                ". Plan "+(signature??"pending");
+            if(lastStatus==status)return;
+            lastStatus=status;
+            Logger.LogInfo("ULRML "+status);
+            try
+            {
+                string dir=Path.Combine(BepInEx.Paths.ConfigPath,"ULRML");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir,"Session.txt"),status+Environment.NewLine);
+            }
+            catch(Exception e) { Warn("Session status unavailable: "+e.Message); }
+        }
+        string inactiveReason;
+        bool Deny(string reason) { inactiveReason=reason;return false; }
         bool advertised;
         float renewAt;
         object session;
@@ -25,7 +45,7 @@ namespace ULRML
             using(var writer=new BinaryWriter(stream))
             using(var hash=SHA256.Create())
             {
-                writer.Write("ULRML-0.1.0");
+                writer.Write("ULRML-0.1.1");
                 writer.Write(plans.Count);
                 foreach(var pair in plans.OrderBy(x=>x.Key,StringComparer.Ordinal))
                 {
@@ -52,7 +72,7 @@ namespace ULRML
         // The peer ID comes from the actual Mirage connection, never a lobby name.
         void Advertise()
         {
-            if(advertised && Time.unscaledTime<renewAt) return;
+            if(quitting || !SteamManager.ClientInitialized || Time.unscaledTime<renewAt) return;
             renewAt=Time.unscaledTime+20f;
             try
             {
@@ -66,9 +86,9 @@ namespace ULRML
         void Withdraw()
         {
             if(!advertised)return;
-            try { SteamFriends.SetRichPresence(PresenceKey,null); }
+            try { if(SteamManager.ClientInitialized) SteamFriends.SetRichPresence(PresenceKey,null); }
             catch(Exception e){Warn("Could not clear host marker: "+e.Message);}
-            advertised=false;
+            advertised=false;renewAt=0;
         }
 
         bool SamePeer()
@@ -82,28 +102,32 @@ namespace ULRML
             try
             {
                 var net=NetworkManagerNuclearOption.i;
-                if(audit || signature==null || !net || !net.Client || !net.Client.IsConnected ||
-                    net.Client.Player==null || !net.Client.Player.IsAuthenticated) return false;
+                if(quitting || audit) return Deny(quitting?"Stopping.":"AuditOnly is enabled.");
+                if(signature==null) return Deny("Waiting for a successful scan.");
+                if(!net || !net.Client || !net.Client.IsConnected ||
+                   net.Client.Player==null || !net.Client.Player.IsAuthenticated)
+                    return Deny("Waiting for a connected player.");
                 var peer=net.Client.Player;
-                if(liveEdits && !object.ReferenceEquals(session,peer)) return false;
+                if(liveEdits && !object.ReferenceEquals(session,peer)) return Deny("Player changed.");
                 if(net.Server && net.Server.Active && net.Client.IsHost)
                 {
-                    if(!hostOptIn)return false;
+                    if(!hostOptIn)return Deny("Local host disabled. Set [Session] EnableWhenHosting = true in ulrml.loadouts.cfg and restart for solo or hosting.");
                     Advertise();
                     return true;
                 }
-                if(net.Client.IsHost || advertised) return false;
+                if(net.Client.IsHost || advertised || !SteamManager.ClientInitialized) return Deny("Waiting for Steam or a local host.");
                 var socket=peer.ConnectionHandle as SteamConnection;
                 if(socket==null || socket.Disconnected || !socket.SteamID.IsValid() ||
-                    !SteamFriends.HasFriend(socket.SteamID,EFriendFlags.k_EFriendFlagImmediate))return false;
+                    !SteamFriends.HasFriend(socket.SteamID,EFriendFlags.k_EFriendFlagImmediate))return Deny("No supported Steam friend host.");
                 string marker=SteamFriends.GetFriendRichPresence(socket.SteamID,PresenceKey);
-                if(String.IsNullOrEmpty(marker) || !marker.StartsWith(signature+".",StringComparison.Ordinal))return false;
+                if(String.IsNullOrEmpty(marker))return Deny("No host approval visible.");
+                if(!marker.StartsWith(signature+".",StringComparison.Ordinal))return Deny("Host plan differs. Compare versions, packs and config.");
                 uint stamp;
-                if(!UInt32.TryParse(marker.Substring(signature.Length+1),NumberStyles.None,CultureInfo.InvariantCulture,out stamp) || stamp==0)return false;
+                if(!UInt32.TryParse(marker.Substring(signature.Length+1),NumberStyles.None,CultureInfo.InvariantCulture,out stamp) || stamp==0)return Deny("Invalid host approval.");
                 long now=SteamUtils.GetServerRealTime();
-                return now>0 && stamp<=now+5 && now-stamp<=60;
+                return (now>0 && stamp<=now+5 && now-stamp<=60) || Deny("Stale host approval.");
             }
-            catch(Exception e){Warn("Host approval unavailable: "+e.Message);return false;}
+            catch(Exception e){Warn("Host approval unavailable: "+e.Message);return Deny("Host approval check failed.");}
         }
 
         void Apply(HardpointSet s,List<WeaponMount> options)
@@ -124,7 +148,7 @@ namespace ULRML
             if(!Permitted())
             {
                 DisablePlan();
-                if(!audit)Warn("No matching enabled host yet. Catalogue proposals only.");
+                Status(inactiveReason);
                 return;
             }
             if(liveEdits) return;
@@ -139,10 +163,10 @@ namespace ULRML
                     if(missing.Count!=item.Value.Count)throw new InvalidOperationException("Changed option list. Rescan required.");
                     Apply(s,missing);
                 }
-                liveEdits=true;
-                Logger.LogInfo("ULRML active for this host session. Plan "+signature);
+                liveEdits=true;everActive=true;
+                Status("ULRML active for this host session.");
             }
-            catch {DisablePlan();dirty=true;throw;}
+            catch {DisablePlan();dirty=true;Status("Options changed. Rescanning.");throw;}
         }
     }
 }

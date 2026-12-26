@@ -66,7 +66,7 @@ namespace ULRML
                         var baseline=Baseline(s,bay);
                         foreach(var item in baseline)
                         {
-                            if(!Candidate(item) || ambiguous.Contains(item.Key) ||
+                            if(!Candidate(item) || ambiguous.Contains(item.Key) || !Screen((WeaponMount)item.Handle) ||
                                (s.massLimit>0 && item.Kg>s.massLimit+0.01f)) continue;
                             string id=(bay?"B":"P")+item.Key;
                             Store rack;
