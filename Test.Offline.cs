@@ -1,0 +1,227 @@
+using System;
+using System.Reflection;
+using System.Linq;
+using System.IO;
+using System.Collections.Generic;
+using ULRML;
+using Steamworks;
+using NuclearOption.Networking;
+
+public class JammingPod:UnityEngine.Object{}
+public class PowerSupply:UnityEngine.Object{}
+public class WeaponChecker{ public static void GetAvailableWeaponsNonAlloc(){} }
+public class Simulated { public static bool Hooks=true; }
+namespace P220Primrose {public class Thorn {public void PostSpawnMount(){} public void PreRemoveMount(){}}}
+namespace HarmonyLib
+{
+    public class Patch
+    {
+        public MethodInfo PatchMethod;
+        public Patch(string name){PatchMethod=typeof(P220Primrose.Thorn).GetMethod(name);}
+    }
+    public class Patches
+    {
+        public Patch[] Prefixes={new Patch("PreRemoveMount")};
+        public Patch[] Postfixes={new Patch("PostSpawnMount")};
+    }
+}
+class Test
+{
+    static Encyclopedia book;
+    static Plugin p;
+    static int count;
+    static void Check(bool ok,string text)
+    {
+        if(!ok)throw new Exception(text);
+        Console.WriteLine("PASS "+text);count++;
+    }
+    static void Call(string fn,params object[] args)
+    {
+        var m=typeof(Plugin).GetMethod(fn,BindingFlags.Static|BindingFlags.Instance|BindingFlags.NonPublic);
+        m.Invoke(m.IsStatic?null:p,args);
+    }
+    static WeaponMount Store(string id,float kg,bool jam)
+    {
+        var w=new WeaponMount{jsonKey=id,mass=kg,LookupIndex=book.IndexLookup.Count};
+        w.info.jammer=jam;
+        if(jam) w.prefab.jammer=new JammingPod();
+        book.weaponMounts.Add(w); book.IndexLookup.Add(w); Encyclopedia.WeaponLookup.Add(id,w);
+        return w;
+    }
+    static HardpointSet Station(string name, params WeaponMount[] mounts)
+    {
+        return new HardpointSet{name=name,weaponOptions=mounts.ToList()};
+    }
+    static Aircraft Make(string name,params HardpointSet[] sets)
+    {
+        var d=new AircraftDefinition{jsonKey=name,unitPrefab=new UnityEngine.GameObject()};
+        var a=new Aircraft{weaponManager=new WeaponManager{hardpointSets=sets},definition=d};
+        d.unitPrefab.aircraft=a;book.aircraft.Add(d);return a;
+    }
+    static WeaponMount Bomb(string key,int count,float mass)
+    {
+        var w=Store(key,mass,false);
+        w.info.bomb=true;w.ammo=count;return w;
+    }
+    static void RackAndSessionTests()
+    {
+        FakeSession.Host();
+        book=Encyclopedia.i=new Encyclopedia();
+        Encyclopedia.WeaponLookup.Clear();
+        var anchor=Bomb("stock",2,600);
+        var unknown=Bomb("different",2,600);
+        var limit=Station("Outer pylon",anchor);limit.massLimit=250;
+        var pylon=Station("Outer pylon",anchor);
+        var bay=Station("Weapon bay",anchor);
+        var off=Station("Pylon",anchor);
+        var locked=Station("Pylon",unknown);
+        var unlocked=Station("Pylon",unknown);
+        var normal=Station("Pylon",anchor);
+        var stock=Station("Pylon",anchor);
+        var blocked=Station("Pylon",anchor);
+        Make("Stock",stock);
+        p=new Plugin();Call("Awake");Call("Capture",book);
+        Make("NewPlane",pylon,bay,limit);
+        Make("OptOut",off);Make("Locked",locked);Make("Unlocked",unlocked);
+        Make("Normal",normal);Make("Block",blocked);
+        var two=Bomb("FutureTwo",2,240);
+        var four=Bomb("FutureFour",4,300);
+        var six=Bomb("FutureSix",6,400);
+        var eight=Bomb("FutureEight",8,500);
+        var fifty=Bomb("FutureInternal",50,590);
+        var bad=Bomb("Disabled",1,10);bad.disabled=true;
+        var nuke=Bomb("Flagged",1,1);nuke.info.nuclear=true;
+        var mismatch=Bomb("BadIndex",2,220);mismatch.LookupIndex=0;
+        var over=Bomb("TooHeavy",1,650);
+        var many=Bomb("TooMany",9,250);
+        var source=Station("External Pylon",anchor,two,four,six,eight,bad,nuke,mismatch,over,many);
+        Make("Donor",source,Station("Internal bay",anchor,fifty));
+        Call("Refresh",true);
+        Check(pylon.weaponOptions.Count==1 && SteamFriends.Data==null,"host must explicitly opt in");
+        Call("OnDestroy");
+        p=new Plugin();
+        var config=p.Config.Settings;
+        config["Session/EnableWhenHosting"]=true;
+        config["Aircraft.OptOut/Enabled"]=false;
+        config["Aircraft.NewPlane/TrialLargerRacks"]=true;
+        config["Aircraft.NewPlane/ApproveLarger"]="0:FutureSix,0:FutureEight,1:FutureInternal,0:TooMany";
+        config["Aircraft.Block/Block"]="0:FutureTwo";
+        config["Aircraft.Unlocked/OverrideRestrictions"]=true;
+        Call("Awake");
+        foreach(var d in book.aircraft.Skip(1))Call("AddedUnit",book,d);
+        foreach(var w in book.weaponMounts.Skip(2))Call("AddedWeapon",book,w);
+        Call("Refresh",true);
+        Check(normal.weaponOptions.SequenceEqual(new[]{anchor,two}),"future family discovered, strict count ceiling");
+        Check(pylon.weaponOptions.Contains(four) && pylon.weaponOptions.Contains(six) && pylon.weaponOptions.Contains(eight),"4 trial, 6 and 8 exact approvals");
+        Check(pylon.weaponOptions.Count==5 && !pylon.weaponOptions.Contains(fifty),"external excludes over-limit, nuclear, disabled, invalid and internal mounts");
+        Check(bay.weaponOptions.SequenceEqual(new[]{anchor,fifty}),"registered 50 round internal mount only");
+        Check(limit.weaponOptions.SequenceEqual(new[]{anchor,two}),"pylon mass limit enforced in trial mode");
+        Check(off.weaponOptions.Count==1 && stock.weaponOptions.Count==1,"individual opt-out and stock protection");
+        Check(locked.weaponOptions.Count==1 && unlocked.weaponOptions.Contains(two),"only selected aircraft relaxes the shared-mount restriction");
+        Check(blocked.weaponOptions.Count==1,"individual group block");
+        var token=SteamFriends.Data;
+        Check(token!=null && token.Length==69,"host publishes the effective plan");
+        var net=NetworkManagerNuclearOption.i;
+        net.Client.IsConnected=false;Call("Update");
+        Check(pylon.weaponOptions.Count==1 && SteamFriends.Data==null,"disconnect rolls back and withdraws marker");
+        net.Client.IsConnected=true;net.Client.IsHost=false;net.Server.Active=false;
+        Call("Refresh",true);Check(pylon.weaponOptions.Count==1,"unmodded host denied");
+        SteamFriends.Data="wrong";Call("Refresh",true);Check(pylon.weaponOptions.Count==1,"different plan denied");
+        SteamFriends.Data=token;
+        var sock=(Mirage.SteamworksSocket.SteamConnection)net.Client.Player.ConnectionHandle;
+        sock.SteamID=new CSteamID();Call("Refresh",true);Check(pylon.weaponOptions.Count==1,"wrong Steam peer denied");
+        sock.SteamID=SteamUser.Owner;SteamUtils.Clock=1061;Call("Refresh",true);
+        Check(pylon.weaponOptions.Count==1,"expired approval denied");
+        SteamUtils.Clock=1000;Call("Refresh",true);
+        Check(pylon.weaponOptions.Contains(four),"matching Steam peer enabled");
+        SteamFriends.Data=null;Call("Refresh",true);Check(pylon.weaponOptions.Count==1,"revocation restores originals");
+        FakeSession.Host();
+        source.weaponOptions.Remove(four);
+        book.weaponMounts.Remove(four);Encyclopedia.WeaponLookup.Remove(four.jsonKey);
+        Call("Refresh",true);Check(!pylon.weaponOptions.Contains(four) && pylon.weaponOptions.Contains(two),"removed donor no longer offered");
+        Call("OnDestroy");
+        Check(pylon.weaponOptions.SequenceEqual(new[]{anchor}),"clean teardown after session switches");
+        Check(Plugin.Section("a[b]")!=Plugin.Section("a%005Bb%005D"),"config ID escaping");
+    }
+    static void Main(string[] args)
+    {
+        BepInEx.Paths.ConfigPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-results");
+        book=Encyclopedia.i=new Encyclopedia();
+        FakeSession.Host();var basic=Store("AAM1",200,false); basic.info.missile=true;
+        var pack=Store("P220_capPack",125,false);
+        var small=Store("Aryx_SmallJammingPod",100,true);
+        var inside=Store("Aryx_SmallJammingPod_Internal",100,true);
+        var large=Store("JammingPod1",160,true);
+        var external=Station("Outer wing pylons",null,basic);
+        var bay=Station("Internal weapon bays",basic);
+        var store=Station("Wing Pylon",basic);store.hardpoints[0].bayDoors=new object[]{new object()};
+        var cargo=Station("Cargo Bay",basic);
+        var light=Station("Wing pylons",basic);light.massLimit=105;
+        var wrong=Station("Dorsal radar",basic);
+        var fixedSet=Station("Outer pylons",basic);fixedSet.hardpoints[0].BuiltInWeapons=new object[]{new object()};
+        var unpowered=Station("Wing Pylons",basic);Make("NoPower",unpowered).supply=null;
+        var skua=Station("Weapon Bay",basic);Make("UT_Skua",skua);
+        var mod=Make("UT_Angler",external,cargo,fixedSet);
+        var original=external.weaponOptions;
+        var native=Station("Inner Pylons",basic,large);
+        Make("Fighter1",bay,light,wrong,store,native);
+        var shared=Station("Left pylon",basic);Make("A",shared);Make("B",shared);
+        Make("Unusual",Station("Unknown",basic));
+        p=new Plugin();p.Config.Settings["Session/EnableWhenHosting"]=true;Call("Awake");Call("Refresh",true);
+        Check(external.weaponOptions.Count==2,"waits for Blueprinter");
+        Blueprinter.Api.CurrentState=Blueprinter.Api.State.Ready;Call("Refresh",true);
+        Check(external.weaponOptions.SequenceEqual(new[]{null,basic,small,large,pack}),"external pod choices and capacitor");
+        Check(bay.weaponOptions.SequenceEqual(new[]{basic,inside,pack}),"internal pod choice and capacitor");
+        Check(store.weaponOptions.Contains(inside) && !store.weaponOptions.Contains(small),"bay door detection");
+        Check(!object.ReferenceEquals(original,external.weaponOptions) && original.Count==2,"does not append to shared original list");
+        Check(skua.weaponOptions.SequenceEqual(new[]{basic,pack}),"respect Skua jammer filter");
+        Check(cargo.weaponOptions.Count==1 && wrong.weaponOptions.Count==1 && fixedSet.weaponOptions.Count==1,"cargo, sensor and built-in exclusions");
+        Check(light.weaponOptions.SequenceEqual(new[]{basic,small}),"mass limit enforced");
+        Check(unpowered.weaponOptions.Count==1,"skip aircraft without a power supply");
+        Check(shared.weaponOptions.Count==1,"do not alter shared stations");
+        Check(native.weaponOptions.Count(w=>w==large)==1,"no duplicates on equipped aircraft");
+        var preview=Station("Outer wing pylons",null,basic);
+        var ac=new Aircraft{definition=mod.definition,weaponManager=new WeaponManager{hardpointSets=new[]{preview,cargo,fixedSet}}};
+        Call("BeforeHangar",ac);Call("BeforeHangar",ac);
+        Check(preview.weaponOptions.SequenceEqual(external.weaponOptions),"repeated preview refresh");
+        var ai=new object[]{mod.weaponManager,mod,null};Call("StartAI",ai);
+        var options=new List<WeaponMount>(external.weaponOptions);Call("FilterAI",external,options);Call("EndAI",ai[2]);
+        Check(options.SequenceEqual(original),"hide additions from the normal AI selector");
+        var playerOptions=new List<WeaponMount>(external.weaponOptions);Call("FilterAI",external,playerOptions);
+        Check(playerOptions.Count==5,"normal player options restored");
+        var late=Station("Right pylon",basic);Make("LateVariant",late);
+        Call("Refresh",true);
+        Check(late.weaponOptions.Count==4 && external.weaponOptions.Count==5,"late aircraft and idempotent rescan");
+        var report=Path.Combine(BepInEx.Paths.ConfigPath,"ULRML","Compatibility.tsv");
+        Check(File.ReadAllText(report).Contains("UT_Skua"),"TSV report");
+        var other=Store("AnotherPlugin",100,false);external.weaponOptions.Add(other);Call("OnDestroy");
+        Check(external.weaponOptions.SequenceEqual(new[]{null,basic,other}),"preserve additions made by another plugin");
+        Check(bay.weaponOptions.Count==1 && native.weaponOptions.SequenceEqual(new[]{basic,large}),"rollback original choices");
+        Simulated.Hooks=false; small.LookupIndex=0;inside.prefab.jammer=null;
+        p=new Plugin();p.Config.Settings["Session/EnableWhenHosting"]=true;Call("Awake");Call("Refresh",true);
+        Check(!external.weaponOptions.Contains(pack),"missing capacitor hooks");
+        Check(!external.weaponOptions.Contains(small),"unregistered mount index");
+        Check(!bay.weaponOptions.Contains(inside),"missing directed jammer component");
+        Call("OnDestroy");
+        p=new Plugin();p.Config.Settings["Session/EnableWhenHosting"]=true;p.Config.Audit=true;Call("Awake");Call("Refresh",true);
+        Check(!external.weaponOptions.Contains(large) && File.ReadAllText(report).Contains("proposed"),"audit only");
+        Call("OnDestroy");
+        var x=Station("Left Pylon",basic);
+        Check(!Plugin.Fits(large,x,120,true) && Plugin.Fits(large,x,120,false),"optional mass reference");
+        x.massLimit=50;Check(!Plugin.Fits(large,x,120,false),"group limit even without reference mass");
+        RackAndSessionTests();
+        Console.WriteLine(count+" checks passed.");
+        if(args.Length>0)
+        {
+            int inner=0,outer=0;var keys=new HashSet<string>();
+            foreach(var line in File.ReadAllLines(args[0]).Skip(1))
+            {
+                var r=line.Split('\t'); if(r.Length<2 || r[1]=="-" || r[1].IndexOf(' ')<0)continue;
+                var s=Station(r[1].Substring(r[1].IndexOf(' ')+1),basic);bool isBay;float mass;
+                if(Plugin.Classify(s,out isBay,out mass)!=null)continue;
+                if(isBay)inner++;else outer++; keys.Add(r[0]);
+            }
+            Console.WriteLine("Name-only screen using a dummy reference: "+inner+" bays, "+outer+" external groups across "+keys.Count+" IDs.");
+        }
+    }
+}

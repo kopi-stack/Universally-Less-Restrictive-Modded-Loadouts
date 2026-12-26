@@ -1,0 +1,9 @@
+build/
+*.dll
+*.exe
+*.pdb
+*.zip
+*.cfg
+*.log
+*.tsv
+.vs/

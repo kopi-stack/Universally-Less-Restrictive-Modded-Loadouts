@@ -1,0 +1,431 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.IO;
+using BepInEx;
+using HarmonyLib;
+using UnityEngine;
+
+[assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
+[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyFileVersion("0.1.0.0")]
+
+namespace ULRML
+{
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.1.0")]
+    [BepInIncompatibility("local.universalea.loadouts")]
+    [BepInIncompatibility("local.mwcma.compatibility")]
+    [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
+    public sealed partial class Plugin : BaseUnityPlugin
+    {
+        const string Id="ulrml.loadouts";
+        const string Cap="P220_capPack", Internal="Aryx_SmallJammingPod_Internal",
+            External="Aryx_SmallJammingPod", Full="JammingPod1";
+        static Plugin active;
+        private readonly HashSet<string> originals = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> originalWeapons = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> registered = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> registeredWeapons = new HashSet<string>(StringComparer.Ordinal);
+        bool captured,dirty,hostOptIn,stock,legacy,liveEdits;
+        int capOptions;
+        HashSet<string> omitStores,extraPlanes,extraStores;
+        float late;
+        Harmony patches;
+        bool audit, bays, pylons, caps, full, respectMass, ready;
+        HashSet<string> exclude;
+        float next, settle, start;
+        Encyclopedia book;
+        int aircraft=-1, weapons=-1, indices=-1;
+        bool pending;
+        readonly Dictionary<string,Plan> plans=new Dictionary<string,Plan>(StringComparer.Ordinal);
+        readonly List<Edit> edits=new List<Edit>();
+        readonly HashSet<string> warnings=new HashSet<string>();
+        readonly List<string> rows=new List<string>();
+        [ThreadStatic] static Stack<Plan> ai;
+
+        sealed class Edit
+        {
+            internal HardpointSet Station;
+            internal List<WeaponMount> Before,After,Added;
+        }
+        sealed class Plan
+        {
+            internal AircraftDefinition Definition;
+            internal HardpointSet[] Groups;
+            internal Dictionary<int,List<WeaponMount>> Added=new Dictionary<int,List<WeaponMount>>();
+        }
+
+        void Awake()
+        {
+            if (!Config.Bind("General","Enabled",true,"Enable at startup.").Value) return;
+            audit=Config.Bind("General","AuditOnly",false,"Report proposed changes only. Restart after editing settings.").Value;
+            bays=Config.Bind("Stations","InternalBays",true,"Add internal equipment to compatible weapons bays.").Value;
+            pylons=Config.Bind("Stations","ExternalPylons",true,"Add external equipment to compatible pylons.").Value;
+            caps=Config.Bind("Equipment","Capacitor",true,"Use the Primrose capacitor if both of its hooks are detected.").Value;
+            full=Config.Bind("Equipment","FullSizeExternalJammer",true,"Also offer the stock JammingPod1 externally if present.").Value;
+            respectMass=Config.Bind("Stations","RespectReferenceMass",true,"Bound mass by existing ordinary stores where known. The group mass limit is always checked.").Value;
+            string disabled=Config.Bind("General","ExcludeAircraft","","Comma-separated, case-sensitive aircraft IDs.").Value;
+            exclude=new HashSet<string>(disabled.Split(',').Select(v=>v.Trim()),StringComparer.Ordinal);
+            hostOptIn=Config.Bind("Session","EnableWhenHosting",false,"Opt into changes as local host, including solo. Shares a time and plan hash via Steam Rich Presence. Friends need identical plans.").Value;
+            stock=Config.Bind("Matching","StockWeapons",false,"Allow mod weapons on stock aircraft too. EA has its own switch per aircraft.").Value;
+            legacy=Config.Bind("Matching","IncludeLegacySAMs",false,"Experimental air_tyen_ mounts from SAMs for Aircraft.").Value;
+            capOptions=Math.Max(1,Math.Min(128,Config.Bind("Matching","MaxNewOptionsPerGroup",24,"Weapon choices, not rounds. 1 to 128.").Value));
+            omitStores=Keys(Config.Bind("Filters","ExcludeMounts","","Comma-separated exact IDs. Blocks additions only.").Value);
+            extraPlanes=Keys(Config.Bind("Filters","AdditionalModAircraft","","Exact IDs for early-loading variants.").Value);
+            extraStores=Keys(Config.Bind("Filters","AdditionalModMounts","","Exact IDs for early-loading weapons.").Value);
+            patches=new Harmony(Id);
+            try
+            {
+                Patch(typeof(Encyclopedia),"AfterLoad",Type.EmptyTypes,"Capture",null,null);
+                Patch(typeof(Blueprinter.Ops.EncyclopediaLoader),"AddUnit",new Type[]{typeof(Encyclopedia),typeof(UnitDefinition)},null,"AddedUnit",null);
+                Patch(typeof(Blueprinter.Ops.EncyclopediaLoader),"AddWeaponMount",new Type[]{typeof(Encyclopedia),typeof(WeaponMount)},null,"AddedWeapon",null);
+                if(!audit)
+                {
+                    Hook(typeof(LoadoutSelector),"ShowHardpoints","BeforeHangar",null,null);
+                    Hook(typeof(WeaponManager),"SelectAIAircraftWeapons","StartAI",null,"EndAI");
+                    Hook(typeof(WeaponChecker),"GetAvailableWeaponsNonAlloc",null,"FilterAI",null);
+                }
+                start=Time.unscaledTime;
+                active=this;
+                Logger.LogInfo("ULRML 0.1.0 waiting for Blueprinter. AuditOnly="+audit);
+            }
+            catch(Exception e)
+            {
+                patches.UnpatchSelf();
+                Logger.LogError("ULRML disabled. Hook unavailable: "+e);
+            }
+        }
+        private static HashSet<string> Keys(string text)
+        {
+            return new HashSet<string>(text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0),StringComparer.Ordinal);
+        }
+        private void Patch(Type type,string name,Type[] args,string pre,string post,string fin)
+        {
+            MethodInfo method = AccessTools.DeclaredMethod(type,name,args);
+            if (method == null) throw new MissingMethodException(type.FullName,name);
+            HarmonyMethod prefix = pre == null ? null : new HarmonyMethod(typeof(Plugin),pre);
+            if (prefix != null) prefix.priority = pre == "Capture" ? Priority.First : Priority.Last;
+            patches.Patch(method,prefix,post == null ? null : new HarmonyMethod(typeof(Plugin),post),
+                null,fin == null ? null : new HarmonyMethod(typeof(Plugin),fin),null);
+        }
+        private static void Capture(Encyclopedia __instance)
+        {
+            var p = active;
+            if (p == null || !__instance) return;
+            try
+            {
+                p.book = __instance;
+                if (!p.captured && __instance.aircraft != null && __instance.aircraft.Count > 0 &&
+                    __instance.weaponMounts != null && __instance.weaponMounts.Count > 0)
+                {
+                    foreach (var def in __instance.aircraft) if (def) p.originals.Add(def.jsonKey);
+                    foreach (var w in __instance.weaponMounts) if (w) p.originalWeapons.Add(w.jsonKey);
+                    p.captured = true;
+                }
+                p.dirty = true;
+            }
+            catch (Exception e) { p.Warn("Initial catalogue: "+e.Message); }
+        }
+        private static void AddedUnit(Encyclopedia __0, UnitDefinition __1)
+        {
+            if (active == null || !__0 || !__1) return;
+            active.book = __0;
+            if (__1 is AircraftDefinition) { active.registered.Add(__1.jsonKey); active.dirty = true; }
+        }
+        private static void AddedWeapon(Encyclopedia __0, WeaponMount __1)
+        {
+            if (active == null || !__0 || !__1) return;
+            active.book = __0;
+            active.registeredWeapons.Add(__1.jsonKey);
+            active.dirty = true;
+        }
+        static MethodInfo Unique(Type t,string name)
+        {
+            return t.GetMethods(BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|
+                BindingFlags.Instance|BindingFlags.DeclaredOnly).Single(m=>m.Name==name);
+        }
+        static HarmonyMethod Callback(string name)
+        {
+            return name==null?null:new HarmonyMethod(typeof(Plugin),name);
+        }
+        void Hook(Type t,string name,string prefix,string postfix,string finalizer)
+        {
+            patches.Patch(Unique(t,name),Callback(prefix),Callback(postfix),null,Callback(finalizer),null);
+        }
+        static bool PrimroseHook(Type type,string method,bool prefix,string patch)
+        {
+            var info=Harmony.GetPatchInfo(Unique(type,method));
+            if(info==null) return false;
+            return (prefix?info.Prefixes:info.Postfixes).Any(p=>p.PatchMethod!=null &&
+                p.PatchMethod.DeclaringType!=null && p.PatchMethod.DeclaringType.FullName=="P220Primrose.Thorn" &&
+                p.PatchMethod.Name==patch);
+        }
+        static bool PrimroseAvailable()
+        {
+            try {return PrimroseHook(typeof(Hardpoint),"SpawnMount",false,"PostSpawnMount") &&
+                        PrimroseHook(typeof(Hardpoint),"RemoveMount",true,"PreRemoveMount");}
+            catch {return false;}
+        }
+        void Warn(string message)
+        {
+            if(warnings.Add(message)) Logger.LogWarning(message);
+        }
+        void Update()
+        {
+            if(active!=this) return;
+            if(liveEdits && !SamePeer()) DisablePlan();
+            if(Time.unscaledTime<next) return;
+            next=Time.unscaledTime+2f;
+            try { Refresh(false); } catch(Exception e) { Warn("Catalogue check failed: "+e.Message); }
+        }
+        void Refresh(bool immediate)
+        {
+            if(Blueprinter.Api.CurrentState!=Blueprinter.Api.State.Ready)
+            {
+                DisablePlan();ready=false;
+                if(Time.unscaledTime-start>60f) Warn("No scan. Blueprinter is "+Blueprinter.Api.CurrentState);
+                return;
+            }
+            var enc=Encyclopedia.i;
+            if(!enc || enc.aircraft==null || enc.weaponMounts==null || enc.IndexLookup==null ||
+                Encyclopedia.WeaponLookup==null || enc.aircraft.Count==0) {DisablePlan();ready=false;return;}
+            if(!ready) late=Time.unscaledTime+15;
+            if(late>0 && Time.unscaledTime>=late){late=0;dirty=true;}
+            if(dirty || !ready || enc!=book || enc.aircraft.Count!=aircraft || enc.weaponMounts.Count!=weapons ||
+                enc.IndexLookup.Count!=indices)
+            {
+                book=enc; aircraft=enc.aircraft.Count; weapons=enc.weaponMounts.Count; indices=enc.IndexLookup.Count;
+                DisablePlan();dirty=false;ready=true;pending=true;settle=Time.unscaledTime+2f;
+            }
+            if(!pending){SyncPlan();return;}
+            if(!immediate && Time.unscaledTime<settle) return;
+            pending=false;
+            try { Scan(); SyncPlan(); } catch { DisablePlan();plans.Clear();signature=null;throw; }
+        }
+        WeaponMount Find(string key,bool enabled)
+        {
+            if(!enabled || omitStores.Contains(key)) {Row("#equipment",key,"disabled","");return null;}
+            WeaponMount w;
+            string why=null;
+            if(!Encyclopedia.WeaponLookup.TryGetValue(key,out w) || !w || w.jsonKey!=key) why="missing definition";
+            else if(!w.IsAllowed(false) || !w.prefab || w.Cargo || w.Troops || w.turret || w.countermeasure ||
+                    w.radar || w.slingloadHook || w.tailHook || !Finite(w.mass) || w.mass<0) why="invalid or disabled equipment";
+            else
+            {
+                int? id=((INetworkDefinition)w).LookupIndex;
+                if(!id.HasValue || id.Value<0 || id.Value>=book.IndexLookup.Count ||
+                    !object.ReferenceEquals(book.IndexLookup[id.Value],w)) why="network index mismatch";
+                else if(key==Cap)
+                {
+                    if(!PrimroseAvailable()) why="Primrose attach/remove hooks missing";
+                }
+                else if(!w.info || !w.info.jammer || !w.prefab.GetComponentInChildren<JammingPod>(true))
+                    why="no verified directed jamming component";
+            }
+            Row("#equipment",key,why??"available",why==null?w.mass.ToString(System.Globalization.CultureInfo.InvariantCulture)+" kg":"");
+            if(why!=null) {Warn(key+" skipped: "+why);return null;}
+            return w;
+        }
+        static bool Finite(float f){return !float.IsNaN(f) && !float.IsInfinity(f);}
+        static bool Has(string s,params string[] tokens){return tokens.Any(v=>s.Contains(v));}
+        static bool Equipment(WeaponMount w)
+        {
+            return w && (w.jsonKey==Cap || w.jsonKey==Internal || w.jsonKey==External || w.jsonKey==Full);
+        }
+        static bool Reference(WeaponMount w)
+        {
+            if(!w || Equipment(w) || w.turret || w.GunAmmo || w.Cargo || w.Troops || w.countermeasure ||
+                w.slingloadHook || w.tailHook || w.radar || !w.info || !w.prefab || !w.IsAllowed(false)) return false;
+            var i=w.info;
+            return !i.energy && !i.gun && !i.troops && !i.sling && !i.cargo && !i.mountedUnit && !i.jato &&
+                (i.missile || i.bomb || i.glideBomb || i.jammer);
+        }
+        internal static string Classify(HardpointSet s,out bool bay,out float reference)
+        {
+            bay=false;reference=0;
+            if(s==null || String.IsNullOrWhiteSpace(s.name) || s.weaponOptions==null || s.hardpoints==null ||
+                s.hardpoints.Count==0) return "no usable station";
+            string n=s.name.ToLowerInvariant();
+            if(Has(n,"gun","cannon","turret","cargo","rescue","crew","seat","passenger","sling","hook",
+                "buoy","sonar","chute","tank","fuel","radome","radar","laser","countermeasure","flare",
+                "chaff","equipment","troop","spine","engine","booster","defensive","defence","jammer",
+                "jamming","dorsal","avionics","ecm","camera","sensor","wingtip","wing tip","tip rail","rocket rail",
+                "conformal","dipping","autocannon","cabin","decoy","ammunition","door gun","tgp"))
+                return "special station";
+            foreach(var hp in s.hardpoints)
+            {
+                if(hp==null || !hp.transform || (hp.BuiltInWeapons!=null && hp.BuiltInWeapons.Length>0) ||
+                  (hp.BuiltInTurrets!=null && hp.BuiltInTurrets.Length>0)) return "fixed equipment or no transform";
+                if(hp.bayDoors!=null && hp.bayDoors.Length>0) bay=true;
+            }
+            bay |= Has(n,"bay","internal","recess");
+            if(s.weaponOptions.Any(w=>w && (w.Cargo || w.Troops || w.slingloadHook || w.tailHook))) return "cargo or hook";
+            if(!Finite(s.massLimit) || s.massLimit<0) return "invalid mass limit";
+            var normal=s.weaponOptions.Where(Reference).ToList();
+            if(normal.Count==0) return "no ordinary weapon option";
+            if(!bay && !Has(n,"pylon","wing","rack","store","outer","inner","outboard","inboard","stub",
+                "ventral","belly","centerline","centreline","bomb","mount","mid l","mid r","outrigger","external"))
+                return "unrecognised station";
+            foreach(var w in normal) if(Finite(w.mass) && w.mass>reference) reference=w.mass;
+            return null;
+        }
+        internal static bool Fits(WeaponMount w,HardpointSet s,float reference,bool strict)
+        {
+            if(!w || !Finite(w.mass) || w.mass<0 || !Finite(s.massLimit) || s.massLimit<0) return false;
+            if(s.massLimit>0 && w.mass>s.massLimit+0.01f) return false;
+            return !strict || reference<=0 || w.mass<=reference+0.01f;
+        }
+        static bool HasMount(HardpointSet s,WeaponMount w)
+        {
+            return s.weaponOptions.Any(v=>v && v.jsonKey==w.jsonKey);
+        }
+        static Aircraft Plane(AircraftDefinition d)
+        {
+            if(!d || !d.unitPrefab) return null;
+            var root=d.unitPrefab.GetComponent<Aircraft>();
+            return root ? root : d.unitPrefab.GetComponentInChildren<Aircraft>(true);
+        }
+        void Scan()
+        {
+            DisablePlan(); signature=null; plans.Clear();rows.Clear();
+            rows.Add("Aircraft\tGroup\tStatus\tDetails");
+            WeaponMount cap=Find(Cap,caps),inside=Find(Internal,bays),outside=Find(External,pylons),
+                large=Find(Full,pylons && full);
+            int count=0,changed=0,total=0;
+            var list=book.aircraft.Where(d=>d && !String.IsNullOrEmpty(d.jsonKey)).Distinct()
+                .OrderBy(d=>d.jsonKey,StringComparer.Ordinal).ToList();
+            var duplicate=new HashSet<string>(list.GroupBy(d=>d.jsonKey).Where(g=>g.Count()>1).Select(g=>g.Key));
+            var seen=new HashSet<HardpointSet>();var shared=new HashSet<HardpointSet>();
+            foreach(var d in list)
+            {
+                try
+                {
+                    var ac=Plane(d);
+                    if(!ac || !ac.weaponManager || ac.weaponManager.hardpointSets==null) continue;
+                    foreach(var s in ac.weaponManager.hardpointSets) if(s!=null && !seen.Add(s)) shared.Add(s);
+                }
+                catch(Exception e){Warn(d.jsonKey+" inspection failed: "+e.Message);}
+            }
+            var catalogue=Catalogue(list,duplicate,shared);
+            bool auto=Config.SaveOnConfigSet;
+            try
+            {
+                Config.SaveOnConfigSet=false;
+                foreach(var d in list)
+                {
+                    try
+                    {
+                        if(duplicate.Contains(d.jsonKey) || exclude.Contains(d.jsonKey))
+                        {Row(d.jsonKey,"-","duplicate ID or excluded","");continue;}
+                        var plan=Build(d,shared,catalogue,inside,outside,large,cap);
+                        if(plan==null) continue;
+                        count++;
+                        if(plan.Added.Count==0)continue;
+                        plans.Add(d.jsonKey,plan);changed++;
+                        total+=plan.Added.Values.Sum(v=>v.Count);
+                    }
+                    catch(Exception e){Row(d.jsonKey,"-","error",e.Message);Warn(d.jsonKey+" skipped: "+e.Message);}
+                }
+                Config.Save();
+            }
+            finally {Config.SaveOnConfigSet=auto;}
+            signature=Fingerprint();
+            string summary=String.Format("ULRML: {0} definitions, {1} candidates, {2} aircraft with {3} {4} options.",
+                list.Count,count,changed,total,"proposed");
+            Logger.LogInfo(summary);
+            Row("#summary","-",audit?"audit":"plan",summary+" "+signature);
+            try
+            {
+                string dir=Path.Combine(Paths.ConfigPath,"ULRML");
+                Directory.CreateDirectory(dir);
+                File.WriteAllLines(Path.Combine(dir,"Compatibility.tsv"),rows.ToArray(),new System.Text.UTF8Encoding(true));
+            }
+            catch(Exception e){Warn("Unable to write report: "+e.Message);}
+        }
+        static string Cell(string s)
+        {
+            s=(s??"").Replace('\t',' ').Replace('\r',' ').Replace('\n',' ');
+            return s.Length>0 && s!="-" && "=+-@".IndexOf(s[0])>=0?"'"+s:s;
+        }
+        void Row(string key,string group,string status,string notes)
+        {rows.Add(Cell(key)+"\t"+Cell(group)+"\t"+Cell(status)+"\t"+Cell(notes));}
+        static void BeforeHangar(Aircraft ___aircraft)
+        {
+            var p=active;
+            if(p==null || !___aircraft) return;
+            try { p.Refresh(true);if(p.liveEdits && p.Permitted())p.Preview(___aircraft); }
+            catch(Exception e) {p.Warn("Preview skipped: "+e.Message);}
+        }
+        Plan Resolve(Aircraft ac)
+        {
+            Plan plan;
+            if(!ac || !ac.definition || String.IsNullOrEmpty(ac.definition.jsonKey) ||
+                !plans.TryGetValue(ac.definition.jsonKey,out plan) || plan.Definition!=ac.definition) return null;
+            return plan;
+        }
+        void Preview(Aircraft ac)
+        {
+            var plan=Resolve(ac);
+            if(plan==null || !ac.weaponManager) return;
+            var sets=ac.weaponManager.hardpointSets;
+            if(sets==null || sets.Length!=plan.Groups.Length) return;
+            foreach(var pair in plan.Added)
+            {
+                var s=sets[pair.Key];var orig=plan.Groups[pair.Key];
+                if(s==null || s==orig || s.name!=orig.name) continue;
+                bool b1,b2;float mass,unused;
+                if(Classify(s,out b1,out mass)!=null || Classify(orig,out b2,out unused)!=null || b1!=b2) continue;
+                var missing=pair.Value.Where(w=>w && HasMount(orig,w) && !HasMount(s,w) &&
+                    (!Equipment(w) || ac.GetPowerSupply()) && Fits(w,s,mass,!Equipment(w) || respectMass)).ToList();
+                if(missing.Count==0)continue;
+                Apply(s,missing);
+            }
+        }
+        // Filter only the temporary list returned to the stock AI selector. This
+        // leaves normal player selection unchanged.
+        static void StartAI(WeaponManager __instance,Aircraft ___aircraft,out bool __state)
+        {
+            __state=false;
+            if(active==null || !__instance) return;
+            try
+            {
+                var ac=___aircraft ? ___aircraft : __instance.GetComponentInParent<Aircraft>();
+                var source=active.Resolve(ac);
+                if(ai==null)ai=new Stack<Plan>();
+                ai.Push(source==null?null:new Plan{Definition=source.Definition,Groups=__instance.hardpointSets,Added=source.Added});
+                __state=true;
+            }
+            catch(Exception e){active.Warn("AI scope skipped: "+e.Message);}
+        }
+        static void FilterAI(HardpointSet __1,List<WeaponMount> __5)
+        {
+            if(active==null || ai==null || ai.Count==0 || __1==null || __5==null) return;
+            var plan=ai.Peek();
+            if(plan==null || plan.Groups==null) return;
+            int i=Array.IndexOf(plan.Groups,__1);
+            List<WeaponMount> added;
+            if(i>=0 && plan.Added.TryGetValue(i,out added)) __5.RemoveAll(w=>w && added.Contains(w));
+        }
+        static void EndAI(bool __state)
+        { if(__state && ai!=null && ai.Count>0)ai.Pop(); }
+        void Restore()
+        {
+            foreach(var edit in edits)
+            {
+                var list=edit.Station.weaponOptions;
+                if(list==null)continue;
+                // Another mod may have copied our list and appended more options.
+                foreach(var w in edit.Added) list.Remove(w);
+                if(list==edit.After && list.SequenceEqual(edit.Before)) edit.Station.weaponOptions=edit.Before;
+            }
+            edits.Clear();
+        }
+        void OnDestroy()
+        {
+            if(active==this)active=null;
+            if(patches!=null)patches.UnpatchSelf();
+            DisablePlan();Withdraw();plans.Clear();
+        }
+    }
+}

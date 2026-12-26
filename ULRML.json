@@ -1,0 +1,43 @@
+{
+  "id": "ULRML",
+  "displayName": "Universally Less Restrictive Modded Loadouts",
+  "description": "Host-controlled loadout adapter for mod aircraft, existing multi-store racks, jammers and capacitors. Experimental Steam friends support. Disable MWCMA and Universal EA first.",
+  "tags": [
+    "Aircraft",
+    "Weapons",
+    "QoL"
+  ],
+  "urls": [
+    {
+      "name": "info",
+      "url": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts"
+    }
+  ],
+  "authors": [
+    "kopi-stack"
+  ],
+  "isClientOrServer": "Both",
+  "githubOwner": "kopi-stack",
+  "githubRepoName": "Universally-Less-Restrictive-Modded-Loadouts",
+  "autoUpdateArtifacts": "True",
+  "releaseAssetName": "ULRML.dll",
+  "isAiAssisted": "True",
+  "artifacts": [
+    {
+      "fileName": "ULRML.dll",
+      "version": "0.1.0.0",
+      "category": "preRelease",
+      "type": "plugin",
+      "gameVersion": "0.35.4",
+      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.1.0.0/ULRML.dll",
+      "hash": "sha256:ab4d7a629868acfafac199e9bfefaec63a34123fae478254816da79cac46cc21",
+      "dependencies": [
+        {
+          "id": "com.nikkorap.blueprinter",
+          "version": "2.2.2"
+        }
+      ],
+      "incompatibilities": []
+    }
+  ]
+}
