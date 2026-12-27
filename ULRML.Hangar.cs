@@ -20,6 +20,8 @@ namespace ULRML
         {
             try
             {
+                if(Config.Bind("Hangar","SafeTooltips",true,"Use text for incomplete projectile tooltips. Restart after changing.").Value)
+                    Hook(typeof(AircraftSelectionMenu),"DisplayInfo","SafeDisplay",null,null);
                 if(!Config.Bind("Hangar","Planner",true,"Show an optional hangar planner. Restart after changing.").Value)return;
                 openPlanner=Config.Bind("Hangar","OpenOnEntry",false,"Open the two-row planner on entering the hangar.").Value;
                 Hook(typeof(AircraftSelectionMenu),"OnEnable",null,"EnterHangar",null);
@@ -43,6 +45,25 @@ namespace ULRML
             catch(Exception e){Warn("Planner closed. Original controls remain available. "+e);CloseHangar();}
         }
         static void DescribePreview(AircraftSelectionMenu __instance){DescribeNative(__instance,null);}
+        static bool SafeDisplay(AircraftSelectionMenu __instance,WeaponMount __0)
+        {
+            if(!active || active.quitting || !__instance)return true;
+            try
+            {
+                var issue=HoverIssue(__0);
+                if(issue==null)return true;
+                var text=Hangar.Read<TMP_Text>(__instance,"info");
+                var image=Hangar.Read<GameObject>(__instance,"weaponImageArea");
+                var stats=Hangar.Read<GameObject>(__instance,"weaponInfoArea");
+                if(!text || !image || !stats)return true;
+                text.text=Picker.Name(__0)+"\n"+Picker.Describe(__0);
+                image.SetActive(false);
+                stats.SetActive(false);
+                active.Warn("Text tooltip for "+Cell(__0.jsonKey)+" ("+issue+").");
+                return false;
+            }
+            catch(Exception e){active.Warn("Text tooltip unavailable: "+e.Message);return true;}
+        }
         static void DescribeNative(AircraftSelectionMenu __instance,WeaponMount __0)
         {
             if(!active)return;

@@ -1,14 +1,22 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.2.0 · Nuclear Option 0.35.4 · Experimental pre-release**
+**ULRML 0.3.0 · Nuclear Option 0.35.4 · Experimental pre-release**
 
 One BepInEx 5 plugin for mod weapons, multi-store racks, radar jammers and capacitors. Build a makeshift electronic attack aircraft or try weapons from another pack without editing the original mods.
 
-[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.2.0.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
+[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.3.0.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
 
 > **Test build.** Compiled against local game assemblies and tested with simulated aircraft, racks and Steam sessions. Live flight, save handling and multiplayer are unverified. Start in a private test mission with a disposable loadout.
 
-## Hangar planner in 0.2.0
+## More mounting points in 0.3.0
+
+Heater bays and pylons, wingtip and rocket rails, side bays, fuselage and auxiliary points can now borrow racks of the same recognised weapon role without sharing a mount ID. Even an unnamed group can qualify if it has usable hardpoints and an existing conventional weapon. Bay doors and bay names establish internal placement. Aircraft-specific side and wingtip racks can establish capacity but stay on their original aircraft.
+
+Look for **same role** and **extended** in `BepInEx/config/ULRML/Compatibility.tsv`. The report shows reference mass and any declared station limit. A 20 kg reference still rules out a 50 kg rack by default. No suitable donor means zero additions. Fixed hardware, cargo, hooks, sensors and empty groups remain excluded. Extended groups retain role checks even with OverrideRestrictions and receive no extra electronic equipment.
+
+The hangar now uses a text tooltip for original racks missing required missile components. This leaves the weapon itself unchanged. Disable **SafeTooltips** under **Hangar** to restore native handling. A catalogue change during activation rolls back partial additions and schedules another scan.
+
+## Hangar planner
 
 Open **Loadout planner** at the top of the hangar. Scroll the left column for aircraft. The silhouette comes from the game's map icon, with the friendly icon as a fallback. Prices are the aircraft purchase value in millions. Rank, owned, reserved (R), supply and availability come from the aircraft and its inventory button. The game still controls selection and the live aircraft preview.
 
@@ -44,7 +52,11 @@ ULRML reads the current Blueprinter catalogue on launch. Change packs with the g
 | --- | --- |
 | Aircraft section → Enabled | Turns all ULRML changes on or off for that aircraft |
 | Weapons / Electronics | Controls the two features separately |
-| OverrideRestrictions | Relaxes common-rack and weapon role checks on a mod aircraft. Defaults off |
+| ExtendedStations | Enables the extended groups above by default. Set false to skip them on this aircraft |
+| SkipGroups | Comma-separated group numbers to leave unchanged, e.g. `1,3`. Takes priority over other settings |
+| SameRoleGroups | Additional group numbers or `*` for every eligible group. Keeps weight and count checks. Empty by default |
+| UseStationLimitGroups | Experimental. Exact group numbers only. Allows heavier weapons up to the declared station limit if positive. Empty by default. Check door and release clearance in a private mission |
+| OverrideRestrictions | Relaxes common-rack and weapon role checks on ordinary groups of a mod aircraft. Defaults off |
 | TrialLargerRacks | Tries one higher count bracket, subject to mass limits. Defaults off |
 | PylonMax / BayMax | Caps rounds per new weapon mount at 8 outside and 50 inside. Zero stops new weapons on that station type |
 | Block | Rejects a mount ID everywhere on that aircraft or just one group using `index:mountID` |

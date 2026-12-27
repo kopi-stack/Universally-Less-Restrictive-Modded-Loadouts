@@ -8,12 +8,12 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
 
 namespace ULRML
 {
-    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.2.0")]
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.3.0")]
     [BepInIncompatibility("local.universalea.loadouts")]
     [BepInIncompatibility("local.mwcma.compatibility")]
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
@@ -56,6 +56,7 @@ namespace ULRML
             internal AircraftDefinition Definition;
             internal HardpointSet[] Groups;
             internal Dictionary<int,List<WeaponMount>> Added=new Dictionary<int,List<WeaponMount>>();
+            internal HashSet<int> LimitGroups=new HashSet<int>();
         }
 
         partial void InitHangar();
@@ -96,7 +97,7 @@ namespace ULRML
                 start=Time.unscaledTime;
                 active=this;
                 if(!audit) InitHangar();
-                Logger.LogInfo("ULRML 0.2.0 waiting for Blueprinter. AuditOnly="+audit);
+                Logger.LogInfo("ULRML 0.3.0 waiting for Blueprinter. AuditOnly="+audit);
             }
             catch(Exception e)
             {
@@ -289,13 +290,13 @@ namespace ULRML
         internal static string Classify(HardpointSet s,out bool bay,out float reference)
         {
             bay=false;reference=0;
-            if(s==null || String.IsNullOrWhiteSpace(s.name) || s.weaponOptions==null || s.hardpoints==null ||
+            if(s==null || s.weaponOptions==null || s.hardpoints==null ||
                 s.hardpoints.Count==0) return "no usable station";
-            string n=s.name.ToLowerInvariant();
+            string n=(s.name??"").ToLowerInvariant();
             if(Has(n,"gun","cannon","turret","cargo","rescue","crew","seat","passenger","sling","hook",
                 "buoy","sonar","chute","tank","fuel","radome","radar","laser","countermeasure","flare",
                 "chaff","equipment","troop","spine","engine","booster","defensive","defence","jammer",
-                "jamming","dorsal","avionics","ecm","camera","sensor","wingtip","wing tip","tip rail","rocket rail",
+                "jamming","dorsal","avionics","ecm","camera","sensor","nuclear","strategic","nuke",
                 "conformal","dipping","autocannon","cabin","decoy","ammunition","door gun","tgp"))
                 return "special station";
             foreach(var hp in s.hardpoints)
@@ -309,9 +310,9 @@ namespace ULRML
             if(!Finite(s.massLimit) || s.massLimit<0) return "invalid mass limit";
             var normal=s.weaponOptions.Where(Reference).ToList();
             if(normal.Count==0) return "no ordinary weapon option";
-            if(!bay && !Has(n,"pylon","wing","rack","store","outer","inner","outboard","inboard","stub",
-                "ventral","belly","centerline","centreline","bomb","mount","mid l","mid r","outrigger","external"))
-                return "unrecognised station";
+            bool inside=bay;
+            if(Rules.Extended(n,bay) && !normal.Any(w=>Describe(w,inside,true)!=null))
+                return "no conventional reference";
             foreach(var w in normal) if(Finite(w.mass) && w.mass>reference) reference=w.mass;
             return null;
         }
@@ -424,7 +425,8 @@ namespace ULRML
                 bool b1,b2;float mass,unused;
                 if(Classify(s,out b1,out mass)!=null || Classify(orig,out b2,out unused)!=null || b1!=b2) continue;
                 var missing=pair.Value.Where(w=>w && HasMount(orig,w) && !HasMount(s,w) &&
-                    (!Equipment(w) || ac.GetPowerSupply()) && Fits(w,s,mass,!Equipment(w) || respectMass)).ToList();
+                    (!Equipment(w) || ac.GetPowerSupply()) && Fits(w,s,mass,Equipment(w) ? respectMass :
+                        !(plan.LimitGroups.Contains(pair.Key) && Rules.Positive(s.massLimit)))).ToList();
                 if(missing.Count==0)continue;
                 Apply(s,missing);
             }

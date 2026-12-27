@@ -39,15 +39,24 @@ namespace ULRML
                 "tow hook","equipment","sensor","hatch","conformal","ferry");
         }
 
-        internal static bool Special(string key)
+        internal static bool Special(string key, bool referenceOnly=false)
         {
             return Equipment(key) || Any(key,"nuclear","nuke","strategic","genie","air-2","air2_",
                 "rotary","drum","pallet","container","submunition","silo","ground","shipmount",
                 "tandem","rackonly","hull","built_in","builtin","torpedo","depthcharge","_torp",
                 "dummy","training","smoke","testonly","_test","_drone","_tel","_vls","floorlauncher",
-                "internalfuel","_livery","_wingtip","bayouter","_chimera","_darkreach","_ucav",
-                "fuselage","_sidebay","_mainbay","_raised","_rearsliding","_side_","_outer",
-                "_inner","_left","_right","_ta30","_utilityhelo","_vtol","ut_air_","ut_buoy");
+                "internalfuel","_livery","_chimera","_darkreach","_ucav","_ta30","_utilityhelo",
+                "_vtol","ut_air_","ut_buoy") || (!referenceOnly && Any(key,
+                "_wingtip","bayouter","fuselage","_sidebay","_mainbay","_raised","_rearsliding",
+                "_side_","_outer","_inner","_left","_right"));
+        }
+
+        internal static bool Extended(string name, bool bay)
+        {
+            string n=(name??"").ToLowerInvariant().Replace('-',' ').Replace('_',' ');
+            return Any(n,"heater","wingtip","wing tip","rail","sidebay","side bay","fuselage","aux") ||
+                (!bay && !Any(n,"pylon","wing","rack","store","outer","inner","outboard","inboard","stub",
+                    "ventral","belly","centerline","centreline","bomb","mount","mid l","mid r","outrigger","external"));
         }
 
         internal static string Kind(string key, bool bomb, bool missile)
@@ -58,7 +67,7 @@ namespace ULRML
                 "bomb","arad","lrmc","blackout","mpbm","kinzhal","lcm1","arm1","arm2","_arm_",
                 "spice","kh47","hypersonic","kem1","r6_single","kh29","kh31",
                 "mafat_lm50","mafat_chandelier","mafat_firefly")) return "strike";
-            if (Any(key,"aam","irms","irm1","irm2","ir_missile","air_tyen","karambit","havedash",
+            if (Any(key,"aam","heater","srirm","irms","irm1","irm2","ir_missile","air_tyen","karambit","havedash",
                 "plr27","aim-","aim_","aim9","aim120","_r27","_r60","_r73","_r77")) return "air";
             if (Any(key,"rocket","agr","hydra")) return "rocket";
             return "";
@@ -72,15 +81,21 @@ namespace ULRML
         // Evidence is limited to the pre-scan lists. A matching rack in another
         // aircraft is only a proxy for fit, especially with closed bay doors.
         internal static string Evaluate(Store rack, List<Store> original, bool bay, float limit,
-            int ceiling, bool relax, bool trial, bool approved)
+            int ceiling, bool relax, bool trial, bool approved, bool sameRole=false, bool useLimit=false)
         {
             if (rack.Inside != bay || rack.Count < 1 || rack.Count > ceiling ||
                 !Positive(rack.Kg) || float.IsNaN(limit) || float.IsInfinity(limit) || limit < 0 ||
                 (limit > 0 && rack.Kg > limit + 0.01f)) return "limit";
+            bool wider=sameRole && rack.Kind!="missile" && !String.IsNullOrEmpty(rack.Kind);
             var anchors = original.Where(x => x.Inside == bay && x.Count > 0 && Positive(x.Kg) &&
-                x.Kg + 0.01f >= rack.Kg && (relax || (x.Kind == rack.Kind && rack.Shared.Contains(x.Key)))).ToList();
+                (x.Kg + 0.01f >= rack.Kg || (useLimit && Positive(limit))) &&
+                (relax || (x.Kind == rack.Kind && (wider || rack.Shared.Contains(x.Key))))).ToList();
             if (anchors.Count == 0) return "no anchor";
-            if (anchors.Any(x => x.Count >= rack.Count)) return relax ? "override" : "match";
+            if (anchors.Any(x => x.Count >= rack.Count))
+            {
+                if(relax)return "override";
+                return anchors.Any(x=>x.Count>=rack.Count && rack.Shared.Contains(x.Key)) ? "match" : "same role";
+            }
             if (approved) return "approved trial";
             if (!trial) return "review";
             // Extrapolate by at most one rung. Do not multiply existing stores.

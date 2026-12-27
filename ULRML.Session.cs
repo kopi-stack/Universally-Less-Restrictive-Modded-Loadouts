@@ -45,7 +45,7 @@ namespace ULRML
             using(var writer=new BinaryWriter(stream))
             using(var hash=SHA256.Create())
             {
-                writer.Write("ULRML-0.2.0");
+                writer.Write("ULRML-0.3.0");
                 writer.Write(plans.Count);
                 foreach(var pair in plans.OrderBy(x=>x.Key,StringComparer.Ordinal))
                 {
@@ -54,7 +54,7 @@ namespace ULRML
                     foreach(var slot in pair.Value.Added.OrderBy(x=>x.Key))
                     {
                         writer.Write(slot.Key);
-                        writer.Write(pair.Value.Groups[slot.Key].name);
+                        writer.Write(pair.Value.Groups[slot.Key].name??"");
                         writer.Write(slot.Value.Count);
                         foreach(var w in slot.Value)
                         {
@@ -160,7 +160,10 @@ namespace ULRML
                 {
                     var s=plan.Groups[item.Key];
                     var missing=item.Value.Where(w=>w && !HasMount(s,w) && w.IsAllowed(false)).ToList();
-                    if(missing.Count!=item.Value.Count)throw new InvalidOperationException("Changed option list. Rescan required.");
+                    if(missing.Count!=item.Value.Count)
+                    {
+                        DisablePlan();dirty=true;Status("Options changed. Rescanning.");return;
+                    }
                     Apply(s,missing);
                 }
                 liveEdits=true;everActive=true;

@@ -173,6 +173,66 @@ class Test
         Check(pylon.weaponOptions.SequenceEqual(new[]{anchor}),"clean teardown after session switches");
         Check(Plugin.Section("a[b]")!=Plugin.Section("a%005Bb%005D"),"config ID escaping");
     }
+    static WeaponMount MissileRack(string key,float mass)
+    {
+        var w=Store(key,mass,false);w.info.missile=true;w.ammo=1;return w;
+    }
+    static void ExtendedTests()
+    {
+        SteamManager.ClientInitialized=true;
+        FakeSession.Host();
+        book=Encyclopedia.i=new Encyclopedia();
+        Encyclopedia.WeaponLookup.Clear();
+        var air=MissileRack("AAM_Sidebay",60);
+        var tip=MissileRack("AAM_Wingtip",70);
+        var rocket=MissileRack("Rocket_A",70);
+        Make("Original",Station("Bay",air));
+        p=new Plugin();
+        var c=p.Config.Settings;
+        c["Session/EnableWhenHosting"]=true;
+        c["Aircraft.Test/UseStationLimitGroups"]="3,4";
+        c["Aircraft.Test/SkipGroups"]="6";
+        c["Aircraft.Test/SameRoleGroups"]="7";
+        c["Aircraft.Off/ExtendedStations"]=false;
+        Call("Awake");Call("Capture",book);
+        var bay=Station("Heater Bays",air);
+        var edge=Station("Wing-tip rail",tip);
+        var rail=Station("Rocket Rails",rocket);
+        var high=Station("Side bay",air);high.massLimit=80;
+        var noLimit=Station("Heater bay",air);
+        var aux=Station("Left aux",tip);
+        var skip=Station("Fuselage R",tip);
+        var normal=Station("Pylon",tip);
+        var unnamed=Station(null,tip);
+        var disabled=Station("Heater Bays",air);
+        var tiny=Station("Heater Bays",MissileRack("IRM1_Sidebay_Tiny",20));
+        var fixedSet=Station("Wingtip",tip);fixedSet.hardpoints[0].transform=null;
+        var ac=Make("Test",bay,edge,rail,high,noLimit,aux,skip,normal,unnamed,tiny,fixedSet);
+        Make("Off",disabled);
+        var light=MissileRack("SRIRM_Internal",50);
+        var heavier=MissileRack("QAAM_Internal",75);
+        var tooHeavy=MissileRack("AAM_Internal",81);
+        var multi=MissileRack("AAM_Internal_Pair",55);multi.ammo=2;
+        var outside=MissileRack("AAM_External",50);
+        var rockets=MissileRack("Rocket_B",40);
+        Make("Donor",Station("Bay",light,heavier,tooHeavy,multi,Bomb("Bomb_Internal",1,10)),
+            Station("Pylon",outside,rockets,MissileRack("AGM_External",30)));
+        Call("Refresh",true);
+        Check(bay.weaponOptions.SequenceEqual(new[]{air,light}),"heater accepts one same-role internal rack within reference mass and count");
+        Check(edge.weaponOptions.SequenceEqual(new[]{tip,outside}),"wingtip references stay local and external");
+        Check(rail.weaponOptions.SequenceEqual(new[]{rocket,rockets}),"rocket rail keeps role");
+        Check(high.weaponOptions.Contains(heavier) && !high.weaponOptions.Contains(tooHeavy),"explicit positive station limit controls wider match");
+        Check(!noLimit.weaponOptions.Contains(heavier) && tiny.weaponOptions.Count==1,"missing limit and lightweight bay retain reference cap");
+        Check(aux.weaponOptions.Contains(outside) && unnamed.weaponOptions.Contains(outside),"auxiliary and unnamed conventional groups");
+        Check(normal.weaponOptions.Contains(outside),"opt-in same role on ordinary pylon");
+        Check(skip.weaponOptions.Count==1 && disabled.weaponOptions.Count==1 && fixedSet.weaponOptions.Count==1,"group skip, opt-out and missing transform");
+        var preview=Station("Side bay",air);preview.massLimit=80;
+        var sets=(HardpointSet[])ac.weaponManager.hardpointSets.Clone();sets[3]=preview;
+        Call("BeforeHangar",new Aircraft{definition=ac.definition,weaponManager=new WeaponManager{hardpointSets=sets}});
+        Check(preview.weaponOptions.Contains(heavier),"preview honours station limit opt-in");
+        Call("OnDestroy");
+        Check(bay.weaponOptions.Count==1 && preview.weaponOptions.Count==1 && edge.weaponOptions.Count==1,"extended rollback");
+    }
     static void PickerTests()
     {
         var one=new WeaponMount{jsonKey="A1",mountName="AIM-9X",ammo=1,mass=70};
@@ -271,6 +331,7 @@ class Test
         Check(!Plugin.Fits(large,x,120,true) && Plugin.Fits(large,x,120,false),"optional mass reference");
         x.massLimit=50;Check(!Plugin.Fits(large,x,120,false),"group limit even without reference mass");
         RackAndSessionTests();
+        ExtendedTests();
         Console.WriteLine(count+" checks passed.");
         if(args.Length>0)
         {

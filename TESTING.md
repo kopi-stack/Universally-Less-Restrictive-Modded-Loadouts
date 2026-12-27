@@ -1,6 +1,10 @@
 # Flight and multiplayer checklist
 
-Version 0.2.0. Offline tests passed with simulated data. Complete these checks in the game before requesting a NOMNOM listing.
+Version 0.3.0. Offline tests passed with simulated data. Complete these checks in the game before requesting a NOMNOM listing.
+
+- [ ] Compare heater, wingtip, rocket rail and auxiliary groups with Compatibility.tsv. Confirm internal racks stay inside and external racks stay outside. Test a lightweight bay with no suitable donor.
+- [ ] Try SkipGroups, ExtendedStations off, and one exact UseStationLimitGroups entry after checking its positive mass limit. Restart each time. Check linked mounts, doors, release, rearming and visual separation.
+- [ ] Hover over an Undertow DCB200 or DCB500, then a complete missile. Check the text fallback, return of normal stats and absence of DisplayInfo exceptions. Repeat with Planner disabled.
 
 - [ ] Open and close the planner twice, switch airbases, respawn, and exit to the map. Verify the panels disappear. Check the game UI at your normal scale.
 - [ ] Compare owned, reserved, supply, availability, rank, purchase value and warning indicators against the original menu. Try an unavailable aircraft.

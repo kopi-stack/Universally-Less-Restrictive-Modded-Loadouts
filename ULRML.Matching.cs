@@ -6,7 +6,7 @@ namespace ULRML
 {
     public sealed partial class Plugin
     {
-        private static Store Describe(WeaponMount w, bool bay)
+        private static Store Describe(WeaponMount w, bool bay, bool referenceOnly=false)
         {
             if (!w || !w.info || !w.prefab || String.IsNullOrEmpty(w.jsonKey) || !w.IsAllowed(false) ||
                 w.turret || w.radar || w.countermeasure || w.tailHook || w.slingloadHook ||
@@ -15,7 +15,8 @@ namespace ULRML
             if (i.nuclear || i.strategic || i.cargo || i.troops || i.sling || i.gun || i.energy ||
                 i.jammer || i.jato || i.mountedUnit || i.hideInDisplay) return null;
             string key = w.jsonKey.ToLowerInvariant();
-            if (Rules.Special(key) || Rules.Any((w.mountName ?? "").ToLowerInvariant(),"nuclear","strategic","nuke")) return null;
+            if (Rules.Special(key,referenceOnly) || Rules.Any((w.mountName ?? "").ToLowerInvariant(),"nuclear","strategic","nuke")) return null;
+            if(referenceOnly && (bay ? key.Contains("external") : Rules.Any(key,"internal","_bay","_int_","_sidebay","_mainbay"))) return null;
             string kind = Rules.Kind(key,i.bomb || i.glideBomb,i.missile);
             if (kind.Length == 0 && i.missile) kind="missile";
             if (kind.Length == 0) return null;
@@ -36,12 +37,12 @@ namespace ULRML
             bool internalName = Rules.Any(key,"internal","_bay","_int_","_inboardbay");
             return s.Inside ? !key.Contains("external") : !internalName;
         }
-        private static List<Store> Baseline(HardpointSet set,bool bay)
+        private static List<Store> Baseline(HardpointSet set,bool bay,bool extended=false)
         {
             var found = new List<Store>();
             foreach (var w in set.weaponOptions)
             {
-                Store s = Describe(w,bay);
+                Store s = Describe(w,bay,extended);
                 if (s != null) found.Add(s);
             }
             return found;
@@ -97,6 +98,10 @@ namespace ULRML
             bool mod=registered.Contains(id) || Rules.KnownVariant(id) || extraPlanes.Contains(id) ||
                 (captured && !originals.Contains(id));
             bool enabled=Switch(cfg,"Enabled",true,"Disable all ULRML additions for this aircraft.");
+            bool extend=Switch(cfg,"ExtendedStations",true,"Try same-role racks on heater bays, rails, auxiliary and unrecognised weapon groups.");
+            var wider=Keys(Config.Bind(cfg,"SameRoleGroups","","Additional group numbers, comma-separated, or * for all eligible groups. Check clearance.").Value);
+            var limits=Keys(Config.Bind(cfg,"UseStationLimitGroups","","Experimental. Exact group numbers allowed heavier weapons up to a positive declared station limit. Check clearance.").Value);
+            var skip=Keys(Config.Bind(cfg,"SkipGroups","","Group numbers, comma-separated. Skip all additions on these stations.").Value);
             bool arms=Switch(cfg,"Weapons",true,"Offer compatible mod weapons.") && (mod || stock);
             bool ea=Switch(cfg,"Electronics",true,"Allow jammers and capacitors on powered aircraft.");
             bool relax=Switch(cfg,"OverrideRestrictions",false,"Risk of clipping or rejected saves. Relax role and common-rack rules on mod aircraft only. Other plugins retain final say.") && mod;
@@ -106,7 +111,7 @@ namespace ULRML
             var blocked=Keys(Config.Bind(cfg,"Block","","Exact mount IDs or groupIndex:mount pairs to exclude. Comma-separated.").Value);
             var approved=Keys(Config.Bind(cfg,"ApproveLarger","","Experimental groupIndex:mount pairs. Bypasses count evidence only. Respect ceilings.").Value);
             if(!enabled){Row(id,"-","disabled","");return null;}
-            if(relax || trial || approved.Count!=0) Warn(id+" experimental loadouts: check bay doors, separation, saved choices and rearming before multiplayer. Third-party filters may refuse them.");
+            if(relax || trial || approved.Count!=0 || limits.Count!=0 || wider.Count!=0) Warn(id+" experimental loadouts: check bay doors, separation, saved choices and rearming before multiplayer. Third-party filters may refuse them.");
             var ac=Plane(d);
             if(!ac || !ac.weaponManager || ac.weaponManager.hardpointSets==null)
             {Row(id,"-","no standard weapon manager","");return null;}
@@ -117,19 +122,26 @@ namespace ULRML
                 var s=plan.Groups[j];string label=j+" "+(s==null?"":s.name);
                 bool bay;float kg;
                 string why=Classify(s,out bay,out kg);
+                string index=j.ToString(CultureInfo.InvariantCulture);
+                bool special=why==null && Rules.Extended(s.name,bay);
+                if(why==null && (skip.Contains(index) || (special && !extend))) why="disabled by config";
                 if(shared.Contains(s)) why="shared station object";
                 if(why==null && !(bay?bays:pylons)) why="disabled by config";
                 if(why!=null){Row(id,label,why,"");continue;}
                 var options=new List<WeaponMount>();
-                string prefix=j.ToString(CultureInfo.InvariantCulture)+":";
+                string prefix=index+":";
+                bool sameRole=special || wider.Contains(index) || wider.Contains("*");
+                bool useLimit=limits.Contains(index) && Rules.Positive(s.massLimit);
+                if(useLimit)plan.LimitGroups.Add(j);
                 Func<string,bool> deny=k=>blocked.Contains(k) || blocked.Contains(prefix+k);
-                var baseline=Baseline(s,bay);
+                var baseline=Baseline(s,bay,sameRole);
                 var choices=new List<KeyValuePair<Store,string>>();
                 if(arms) foreach(var x in catalogue)
                 {
                     var w=(WeaponMount)x.Handle;
                     if(deny(x.Key) || HasMount(s,w)) continue;
-                    var mode=Rules.Evaluate(x,baseline,bay,s.massLimit,bay?inner:outer,relax,trial,approved.Contains(prefix+x.Key));
+                    var mode=Rules.Evaluate(x,baseline,bay,s.massLimit,bay?inner:outer,relax && !special,trial,
+                        approved.Contains(prefix+x.Key),sameRole,useLimit);
                     if(mode=="no anchor" || mode=="limit") continue;
                     if(mode=="review") {Row(id,label,"review only",prefix+x.Key+" x"+x.Count);continue;}
                     choices.Add(new KeyValuePair<Store,string>(x,mode));
@@ -137,7 +149,7 @@ namespace ULRML
                 // Preserve role variety and prioritise specifically approved larger racks.
                 var groups=choices.GroupBy(x=>x.Key.Kind).OrderBy(g=>g.Key,StringComparer.Ordinal)
                     .Select(g=>new Queue<KeyValuePair<Store,string>>(g.OrderByDescending(x=>approved.Contains(prefix+x.Key.Key))
-                    .ThenByDescending(x=>x.Key.Count))).ToList();
+                    .ThenByDescending(x=>x.Value=="match").ThenByDescending(x=>x.Key.Count))).ToList();
                 while(options.Count<capOptions && groups.Any(q=>q.Count>0))
                 foreach(var queue in groups)
                 {
@@ -146,7 +158,7 @@ namespace ULRML
                     options.Add((WeaponMount)x.Handle);
                     Row(id,label,item.Value,prefix+x.Key+" x"+x.Count+" "+x.Kg.ToString(CultureInfo.InvariantCulture)+" kg");
                 }
-                if(ea) foreach(var w in bay?new[]{inside,cap}:new[]{outside,large,cap})
+                if(ea && !special) foreach(var w in bay?new[]{inside,cap}:new[]{outside,large,cap})
                 {
                     if(!w || deny(w.jsonKey) || HasMount(s,w))continue;
                     if(id=="UT_Skua" && w.jsonKey!=Cap && !relax)
@@ -157,7 +169,9 @@ namespace ULRML
                 }
                 if(options.Count>0)plan.Added.Add(j,options);
                 Row(id,label,bay?"bay":"pylon",options.Count+" proposed, original max rounds "+
-                    (baseline.Count==0?0:baseline.Max(x=>x.Count))+", reference kg "+kg.ToString(CultureInfo.InvariantCulture));
+                    (baseline.Count==0?0:baseline.Max(x=>x.Count))+", reference kg "+kg.ToString(CultureInfo.InvariantCulture)+
+                    ", station kg "+(s.massLimit>0?s.massLimit.ToString(CultureInfo.InvariantCulture):"unspecified")+
+                    (special?", extended":sameRole?", same role":"")+(useLimit?", station limit enabled":""));
             }
             return plan;
         }
