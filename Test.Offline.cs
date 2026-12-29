@@ -303,9 +303,58 @@ class Test
         Check(Picker.Describe(hardware).Contains("RadarKit"),"equipment without info or ammo");
         Check(Picker.Describe(null).Length>0,"empty station text");
     }
+    static void PresetTests()
+    {
+        var radar=new WeaponMount{jsonKey="radar",radar=true,info=null};
+        Check(Picker.Maximum(radar,new[]{radar})==1,"uncounted equipment is one unit");
+        var special=new WeaponMount{mountName="Test missile",ammo=2};
+        var regular=new WeaponMount{mountName="Test missile",ammo=8};
+        special.info.nuclear=true;
+        Check(Picker.Maximum(special,new[]{special,regular})==2,"special stores retain their own max");
+        var file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-results",Guid.NewGuid().ToString("N")+".tsv");
+        var data=new PresetBook(file);
+        var lines=new[]{"[Aircraft:A:DEFAULT]","Saved = true","Hardpoint_1 = ","Fuel = 0.25","Hardpoint_0 = p=2","Livery = (Builtin,0)",
+            "[Aircraft:A:Lost]","Saved = false","Hardpoint_0 = a","Fuel = 0.1",
+            "[Aircraft:A:Gap]","Hardpoint_2 = a","Saved = true","Fuel = 0.3",
+            "[Aircraft:A:Invalid]","Hardpoint_0 = a","Saved = true","Fuel = NaN"};
+        Check(data.Import(lines,"Legacy")==1,"skip deleted, gapped and malformed imports");
+        Check(data.Import(lines,"Spiny")==0,"deduplicate matching imports");
+        Check(data.Import(lines.Select(s=>s.Replace("p=2","q")),"Spiny")==1,"retain differing same-name imports");
+        Check(!File.Exists(file),"no writes on discovery");
+        var preset=data.For("id","A").First();
+        Check(preset.Keys.SequenceEqual(new[]{"p=2",""}) && preset.Livery=="(Builtin,0)" && preset.Fuel==.25f,"legacy order, livery, fuel and blanks");
+        Check(!data.For("id","a").Any(),"case-sensitive unit names");
+        Check(preset.Check("",1,(i,k)=>1)==null,"ignore blank padding");
+        Check(preset.Check("",0,(i,k)=>1)!=null && preset.Check("",3,(i,k)=>1)!=null,"reject missing stations or weapons beyond end");
+        Check(preset.Check("",2,(i,k)=>0)!=null && preset.Check("",2,(i,k)=>2)!=null,"reject unavailable and ambiguous weapons");
+        bool caught=false;
+        try{data.Commit(preset,null);}catch(InvalidOperationException){caught=true;}
+        Check(caught && !File.Exists(file),"cannot delete legacy entries");
+        var fresh=new Preset{Aircraft="id",Name="Test + 50% / β",Layout="A|B",Keys=new[]{"ab\t=1",""},Fuel=.4f,Livery="Paint #1"};
+        Check(fresh.Check("B|A",2,(i,k)=>1)!=null,"reject reordered local layouts");
+        Check(!Preset.ValidName(" ") && !Preset.ValidName("<b>") && !Preset.ValidName(new string('a',41)),"guard names");
+        data.Commit(null,fresh);
+        var loaded=new PresetBook(file);
+        var p=loaded.Find("id",fresh.Name.ToUpperInvariant());
+        Check(p!=null && p.SameLoad(fresh) && p.Name==fresh.Name && p.Layout==fresh.Layout,"saved preset round trip");
+        Check(loaded.Find("other",p.Name)==null,"isolate aircraft");
+        caught=false;
+        try{loaded.Commit(null,fresh);}catch(InvalidOperationException){caught=true;}
+        Check(caught,"protect against unintended overwrite");
+        fresh.Fuel=.75f;
+        loaded.Commit(p,fresh);
+        Check(new PresetBook(file+".bak").Find("id",p.Name).Fuel==.4f && new PresetBook(file).Find("id",p.Name).Fuel==.75f,"replace and backup");
+        caught=false;
+        try{data.Commit(fresh,null);}catch(IOException){caught=true;}
+        Check(caught && data.Find("id",p.Name)!=null,"stale snapshot blocked, memory preserved");
+        loaded.Commit(fresh,null);
+        Check(!new PresetBook(file).For("id","A").Any(),"delete a local preset");
+        File.Delete(file);File.Delete(file+".bak");
+    }
     static void Main(string[] args)
     {
         PickerTests();
+        PresetTests();
         BepInEx.Paths.ConfigPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-results");
         book=Encyclopedia.i=new Encyclopedia();
         FakeSession.Host();var basic=Store("AAM1",200,false); basic.info.missile=true;

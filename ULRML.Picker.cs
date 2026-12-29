@@ -13,7 +13,7 @@ namespace ULRML
             if (String.IsNullOrWhiteSpace(s)) return true;
             switch(s.Trim().ToLowerInvariant())
             {
-                case "-": case "n/a": case "tbd": case "null": case "none": case "no description": case "no description available": return true;
+                case "-": case "n/a": case "tbd": case "null": case "none": case "no description": case "no description available": case "no description.": case "no description available.": case "placeholder": case "todo": case "unknown": return true;
                 default:return false;
             }
         }
@@ -58,10 +58,25 @@ namespace ULRML
         internal static int Maximum(WeaponMount mount,IEnumerable<WeaponMount> choices)
         {
             if(!mount)return 0;
-            string name=Name(mount),kind=Kind(mount);
-            return choices.Where(w=>w && String.Equals(Name(w),name,StringComparison.OrdinalIgnoreCase) &&
-                Kind(w)==kind && (!w.info || (!w.info.strategic && !w.info.nuclear)))
-                .Select(w=>w.ammo).DefaultIfEmpty(0).Max();
+            int max;
+            return Capacities(choices).TryGetValue(Family(mount),out max) ? max : 0;
+        }
+        internal static string Family(WeaponMount w)
+        {
+            return Kind(w)+"\t"+(w.info && w.info.nuclear?"N":"-")+(w.info && w.info.strategic?"S":"-")+"\t"+Name(w);
+        }
+        internal static int Count(WeaponMount w){return w ? Math.Max(1,(int)w.ammo) : 0;}
+        internal static Dictionary<string,int> Capacities(IEnumerable<WeaponMount> choices)
+        {
+            var result=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            foreach(var w in choices)
+            {
+                if(!w)continue;
+                string key=Family(w);
+                int prev;
+                if(!result.TryGetValue(key,out prev) || prev<Count(w))result[key]=Count(w);
+            }
+            return result;
         }
     }
 }

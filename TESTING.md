@@ -1,12 +1,20 @@
-# ULRML 0.4.0 verification
+# ULRML 0.4.5 verification
 
 ## Offline
 
-Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. They do not instantiate Unity or a live network.
+Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. The preview fixture runs the production preset transaction against simulated selectors, including a failed refuel after the model update. These tests do not instantiate Unity or a live network.
+
+## Hangar checks in game
+
+- [ ] Back up the legacy configs. With standalone Loadout Presets disabled, verify both sources appear only for the matching aircraft. Check that neither original config changes.
+- [ ] At 1080p and your normal UI scale, try dragging, collapsing, wheel scrolling and typing. Check that filter typing does not activate hangar shortcuts. Open and close Cargo Manager Plus.
+- [ ] Hover a stock weapon, an added rack with a count hint, a jammer, an empty station and a description-less payload. Compare Qty and Max with that station's listed choices. Close the dropdown, cycle stations and inspect long descriptions.
+- [ ] Load a legacy row, undo, save a copy, restart, check paint and fuel, then try replace and delete confirmations. Verify plane switches clear undo and a missing pack never results in a partial load.
+- [ ] Open a mission editor and a normal flight. Check that the panel only appears during aircraft selection.
 
 ## Private flight before multiplayer
 
-- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.0 and patch errors.
+- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.5 and patch errors.
 - [ ] Wait for the first scan. Check Compatibility.tsv for expected rejections and Session.txt for the active count. Restart with identical packs and compare cached pair counts and plan ID.
 - [ ] Confirm normal aircraft selection, no custom planner, correct native dropdown selection, hide / restore, quantity hints and recovery after hovering over Undertow DCB200 or DCB500.
 - [ ] Try a heater bay, a tip rail and a conventional internal bay. Cycle gear, flaps and doors. Fire every store, check for residual models, then rearm and reload a disposable preset.

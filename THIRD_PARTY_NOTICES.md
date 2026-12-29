@@ -29,3 +29,5 @@ ULRML adapts 13 C# files in [Fitting](Fitting) from [Echocean20/MoreLoadouts v1.
 ## Dependencies
 
 Nuclear Option, BepInEx, Harmony, Unity and Blueprinter are supplied separately. Their binaries and the game's artwork are excluded from this distribution. The MIT notice above applies to the MoreLoadouts material.
+
+Cargo Manager Plus inspired the layout and colours. The preset reader supports Legacy and Spiny configuration files. No plugin or artwork from those projects is included.

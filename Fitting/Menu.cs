@@ -149,7 +149,11 @@ namespace ULRML.Fit
             AccessTools.FieldRefAccess<WeaponSelector, HardpointSet>("hardpointSet");
         private static readonly FieldInfo Options = AccessTools.Field(typeof(WeaponSelector), "dropdownOptions");
 
-        private static WeaponMount MountOf(object option) => option?.GetType().GetField("Item2")?.GetValue(option) as WeaponMount;
+        private static readonly FieldInfo Item = Options?.FieldType.GetGenericArguments().FirstOrDefault()?.GetField("Item2");
+        internal static WeaponMount MountOf(object option) => Item?.GetValue(option) as WeaponMount;
+        internal static IList Choices(WeaponSelector selector) => Options.GetValue(selector) as IList;
+        internal static TMP_Dropdown Dropdown(WeaponSelector selector) => DropdownOf(selector);
+        internal static HardpointSet Station(WeaponSelector selector) => SetOf(selector);
 
         private static bool TryGet(TMP_Dropdown dropdown, out Entry entry, out IList options) => TryGet(dropdown, out entry, out options, out _);
 
@@ -195,6 +199,7 @@ namespace ULRML.Fit
             if (list == null || options == null || options.Count != __instance.options.Count)
                 return;
             Neighbours around = Plugin.BlockTouching.Value ? Neighbours.Of(selector) : null;
+            var capacities = Plugin.CapacityHints ? Picker.Capacities(options.Cast<object>().Select(MountOf)) : null;
             foreach (Toggle item in list.GetComponentsInChildren<Toggle>())
             {
                 // The game's dropdowns name their items "Item 3: AGM-48".
@@ -206,8 +211,12 @@ namespace ULRML.Fit
                 if(added && Plugin.CapacityHints)
                 {
                     var label=item.GetComponentInChildren<TMP_Text>();
-                    int max=Picker.Maximum(mount,options.Cast<object>().Select(MountOf));
-                    if(label!=null && max>1 && !label.text.Contains("  [max "))label.text+="  [max "+max+"]";
+                    capacities.TryGetValue(Picker.Family(mount),out int max);
+                    if(label!=null && max>1 && !label.text.Contains("  [max "))
+                    {
+                        label.text+="  [max "+max+"]";
+                        label.gameObject.AddComponent<HintMount>().mount=mount;
+                    }
                 }
                 float button = added ? ((RectTransform)item.transform).rect.height + 2 : 0;
                 // What is there now stays, even if a preset put two together that touch.

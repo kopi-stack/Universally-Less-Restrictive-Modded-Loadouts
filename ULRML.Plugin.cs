@@ -8,12 +8,12 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
-[assembly: AssemblyVersion("0.4.0.0")]
-[assembly: AssemblyFileVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.4.5.0")]
+[assembly: AssemblyFileVersion("0.4.5.0")]
 
 namespace ULRML
 {
-    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.4.0")]
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.4.5")]
     [BepInIncompatibility("MoreLoadouts")]
     [BepInIncompatibility("local.universalea.loadouts")]
     [BepInIncompatibility("local.mwcma.compatibility")]
@@ -113,7 +113,7 @@ namespace ULRML
                 start=Time.unscaledTime;
                 active=this;
                 if(!audit) StartRuntime();
-                Logger.LogInfo("ULRML 0.4.0 waiting for Blueprinter. AuditOnly="+audit);
+                Logger.LogInfo("ULRML 0.4.5 waiting for Blueprinter. AuditOnly="+audit);
             }
             catch(Exception e)
             {

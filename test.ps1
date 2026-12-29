@@ -2,6 +2,8 @@ $ErrorActionPreference='Stop'
 $here = $PSScriptRoot
 Add-Type -Path "$here\Geometry\Fixture.cs","$here\Fitting\Shape.cs","$here\Fitting\Shapes.cs"
 Write-Output "$([GeometryChecks]::Run()) mesh checks passed."
+Add-Type -Path "$here\Geometry\PreviewFixture.cs","$here\ULRML.Preview.cs","$here\ULRML.PresetData.cs"
+Write-Output "$([PreviewChecks]::Run()) preset preview checks passed."
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $out=Join-Path $here 'build'
 [void](New-Item -ItemType Directory -Force -Path $out)

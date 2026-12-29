@@ -27,6 +27,9 @@ namespace ULRML
         partial void ConfigureRuntime()
         {
             Log=Logger;
+            cards=Switch("NativeMenu","PayloadCard",true,"Show the selected or hovered payload and the maximum listed quantity per mount.");
+            presets=Switch("NativeMenu","PresetPanel",true,"Show the right-hand aircraft presets panel. Disable standalone Loadout Presets first.");
+            readOld=Switch("NativeMenu","ReadLegacyPresets",true,"List saved Loadout Presets and Spiny entries read-only.");
             AiUsesAdded=Config.Bind("Matching","AllowAI",false,"Allow computer-controlled aircraft to use compatible new weapons.");
             ShowHidden=Config.Bind("NativeMenu","ShowHidden",false,"Show hidden weapons with a restore button.");
             BlockTouching=Config.Bind("NativeMenu","BlockTouching",true,"Block additions that intersect another store. Requires a graphics device.");
@@ -35,11 +38,25 @@ namespace ULRML
         partial void StartRuntime()
         {
             patches.PatchAll(typeof(Plugin).Assembly);
+            if(cards || presets || CapacityHints)
+            {
+                try
+                {
+                    Hook(typeof(WeaponSelector),"HoverWeapon","ResolveHint",cards?"Inspect":null,null);
+                    if(cards || presets)
+                    {
+                        Hook(typeof(AircraftSelectionMenu),"SpawnPreview",null,"BindPanel",null);
+                        Hook(typeof(WeaponSelector),"DropdownChanged",null,"SelectionChanged",null);
+                        Hook(typeof(LoadoutSelector),"CargoManagerToggled",null,"CargoVisibility",null);
+                    }
+                }
+                catch(Exception ex){Warn("Hangar integration unavailable: "+ex.Message);}
+            }
             if(Switch("NativeMenu","SafeTooltips",true,"Use text for incomplete projectile tooltips."))
                 Hook(typeof(AircraftSelectionMenu),"DisplayInfo","SafeDisplay","Description",null);
             if(strictNetwork)Logger.LogWarning("Matching peer check enabled. Enabled hosts require matching plans before joining.");
         }
-        partial void StopRuntime(){Fit.Library.Reset();}
+        partial void StopRuntime(){if(panel)Destroy(panel);Fit.Library.Reset();}
         partial void BeginChecks(){fitting=Fit.Library.Work(plans);}
         partial void Decision(HardpointSet set,WeaponMount w,ref string result){result=Fit.Library.Result(set,w);}
         partial void TrackLists(bool enabled){Fit.Library.Track(enabled,plans.Values);}
