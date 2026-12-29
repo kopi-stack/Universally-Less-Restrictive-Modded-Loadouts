@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Bootstrap;
 using HarmonyLib;
+using NuclearOption.MissionEditorScripts;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,6 +21,17 @@ namespace ULRML
         bool cards,presets,readOld;
         PresetBook presetBook;
         LoadoutPanel panel;
+        // NO_ChatUI polls both inside CheckChatBox and from a LateUpdate postfix.
+        // Scope the shared input flag to that call, including its postfixes.
+        static void BeginChatPoll(out bool __state)
+        {
+            __state=PresetFocus.Enter(active && active.panel && active.panel.EditingPreset,
+                ref InputFieldChecker.InsideInputField);
+        }
+        static void EndChatPoll(bool __state)
+        {
+            PresetFocus.Exit(__state,ref InputFieldChecker.InsideInputField);
+        }
         static bool ResolveHint(TMP_Text __0,Action<WeaponMount> ___OnHover)
         {
             if(!__0 || !__0.TryGetComponent<HintMount>(out var hint) || !hint.mount)return true;

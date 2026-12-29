@@ -20,10 +20,28 @@ namespace ULRML
     {
         Preview preview;
         PresetBook book;
-        Preset undo,pending;
-        string operation;
-        float deadline;
+        Preset undo,recovery;
+        readonly PresetConfirmation confirmation=new PresetConfirmation();
+        bool hiddenView;
+        int hiddenCount;
+        int[] missing;
+        void CancelRecovery()
+        {
+            if(recovery==null)return;
+            recovery=null;missing=null;
+            if(keepButton)keepButton.gameObject.SetActive(false);
+            if(hiddenButton)hiddenButton.gameObject.SetActive(hiddenCount>0);
+            if(status)status.text="";
+        }
+        void KeepCurrent()
+        {
+            if(recovery!=null)Load(recovery,missing);
+        }
         int selected;
+        int activatedFrame=-1,endedFrame=-1;
+        internal bool EditingPreset => input && input.isActiveAndEnabled &&
+            (input.isFocused || endedFrame==Time.frameCount || (activatedFrame==Time.frameCount && EventSystem.current &&
+                EventSystem.current.currentSelectedGameObject==input.gameObject));
         bool collapsed,applying,card;
         TMP_Dropdown hovering;
         WeaponSelector lastSelector;
@@ -36,6 +54,7 @@ namespace ULRML
             preview=new Preview(menu,craft);
             card=showCard;
             book=data;
+            hiddenView=false;
             selected=Math.Max(0,preview.Slots.FindIndex(s=>s && s.GetValue()));
             if(!root)Build(info ? info.font : null);
             root.gameObject.SetActive(true);
@@ -52,22 +71,24 @@ namespace ULRML
         }
         internal void Close()
         {
+            CancelRecovery();
             if(root)root.gameObject.SetActive(false);
             if(input && input.isFocused)input.DeactivateInputField();
-            preview=null;undo=pending=null;hovering=null;lastSelector=null;lastMount=null;
+            confirmation.Clear();
+            preview=null;undo=null;hovering=null;lastSelector=null;lastMount=null;
             items.Clear();filtered.Clear();capacities.Clear();
         }
         void OnDestroy(){if(root)Destroy(root.gameObject);}
         internal void Cargo(LoadoutSelector menu,bool open)
         {
-            if(root && preview?.MenuRoot==menu)root.gameObject.SetActive(!open);
+            if(root && preview?.MenuRoot==menu){CancelRecovery();CancelConfirmation();root.gameObject.SetActive(!open);}
         }
         void LateUpdate()
         {
             if(!root || !root.gameObject.activeSelf || preview==null)return;
             if(!preview.MenuRoot){Close();return;}
             if(screen!=new Vector2(Screen.width,Screen.height))Position();
-            if(pending!=null && Time.unscaledTime>deadline){pending=null;Message("Confirmation expired.");}
+            if(confirmation.Expired(Time.unscaledTime))CancelConfirmation();
             if(!ReferenceEquals(hovering,null) && (!hovering || !hovering.IsExpanded))DisplaySelection();
         }
         internal void Changed(WeaponSelector selector)
@@ -75,6 +96,7 @@ namespace ULRML
             if(applying || !card || preview==null || !selector || !selector.gameObject.activeInHierarchy)return;
             int i=preview.Slots.IndexOf(selector);
             if(i<0)return;
+            CancelRecovery();
             selected=i;
             capacities.Clear();
             DisplaySelection();
@@ -154,20 +176,35 @@ namespace ULRML
         }
         void Refresh()
         {
-            pending=null;
+            CancelConfirmation();
             undoButton.interactable=undo!=null;
             items.Clear();
-            items.AddRange(book.For(preview.Id,preview.Unit).OrderBy(p=>p.Legacy).ThenBy(p=>p.Name,StringComparer.OrdinalIgnoreCase));
+            var hidden=new List<Preset>();
+            foreach(var p in book.For(preview.Id,preview.Unit).OrderBy(p=>p.Legacy).ThenBy(p=>p.Name,StringComparer.OrdinalIgnoreCase))
+                (book.IsHidden(p)?hidden:items).Add(p);
+            hiddenCount=hidden.Count;
+            if(hiddenCount==0)hiddenView=false;
+            if(hiddenView){items.Clear();items.AddRange(hidden);}
+            hiddenButton.gameObject.SetActive(hiddenCount>0);
+            hiddenLabel.text=hiddenView?"Back":"Hidden ("+hiddenCount+")";
             Filter(input.text);
+        }
+        void ToggleHidden()
+        {
+            hiddenView=!hiddenView;
+            input.SetTextWithoutNotify("");
+            Refresh();
+            Message(hiddenView?"Restore a preset to put it back in the list.":"Select a preset to load it.");
         }
         void Filter(string text)
         {
-            pending=null;
+            CancelRecovery();
+            CancelConfirmation();
             if(book==null || !root)return;
             string search=text.Trim();
             filtered.Clear();
             foreach(var p in items)if(p.Name.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0)filtered.Add(p);
-            listTitle.text="PRESETS    "+filtered.Count+" / "+items.Count;
+            listTitle.text=(hiddenView?"HIDDEN    ":"PRESETS    ")+filtered.Count+" / "+items.Count;
             empty.text=items.Count==0?"No saves for this aircraft":"No matches";
             empty.gameObject.SetActive(filtered.Count==0);
             list.content.sizeDelta=new Vector2(list.content.sizeDelta.x,Math.Max(1,filtered.Count*RowHeight));
@@ -182,16 +219,24 @@ namespace ULRML
             status.text=note;
             status.color=warn ? Amber : Dim;
         }
+        void CancelConfirmation()
+        {
+            if(confirmation.Target==null)return;
+            confirmation.Clear();
+            UpdateActions();
+            Message("Confirmation cancelled.");
+        }
         bool Confirm(string op,Preset p)
         {
-            if(pending==p && operation==op && Time.unscaledTime<=deadline){pending=null;return true;}
-            pending=p;operation=op;deadline=Time.unscaledTime+5;
-            Message("Press again to "+op+" "+p.Name+".",true);
-            return false;
+            bool accepted=confirmation.Request(p,op,Time.unscaledTime);
+            UpdateActions();
+            if(!accepted)Message((op=="delete"?"Confirm to delete ":"Press Save again to replace ")+p.Name+" (5s).",true);
+            return accepted;
         }
         void Save()
         {
             if(book==null || preview==null)return;
+            CancelRecovery();
             try
             {
                 string name=input.text.Trim();
@@ -199,29 +244,63 @@ namespace ULRML
                 var old=book.Find(preview.Id,name);
                 if(old!=null && !Confirm("replace",old))return;
                 book.Commit(old,preview.Snapshot(name));
+                hiddenView=false;
                 input.SetTextWithoutNotify("");
                 Refresh();Message("Saved "+name);
             }
             catch(Exception e){Message(e.Message,true);}
         }
-        void Remove(Preset p)
+        void ManagePreset(Preset p)
         {
-            if(p==null || p.Legacy || !Confirm("delete",p))return;
-            try{book.Commit(p,null);Refresh();Message("Deleted "+p.Name);}
+            if(p==null || book==null || !filtered.Contains(p))return;
+            CancelRecovery();
+            try
+            {
+                string verb;
+                if(p.Legacy)
+                {
+                    CancelConfirmation();
+                    book.SetHidden(p,!hiddenView);
+                    verb=hiddenView?"Restored ":"Hidden ";
+                }
+                else
+                {
+                    if(!Confirm("delete",p))return;
+                    book.Commit(p,null);
+                    verb="Deleted ";
+                }
+                Refresh();
+                Message(verb+p.Name);
+            }
             catch(Exception e){Message(e.Message,true);}
         }
-        void Load(Preset p)
+        void Load(Preset p,int[] keep=null)
         {
-            if(p==null || preview==null || applying)return;
-            pending=null;
+            if(p==null || preview==null || applying || (hiddenView && p!=undo))return;
+            CancelRecovery();
+            CancelConfirmation();
             try
             {
                 applying=true;
                 var current=preview.Snapshot("Previous selection");
-                string note=preview.Apply(p);
+                string note=preview.Apply(p,keep);
                 undo=p==undo?null:current;
                 undoButton.interactable=undo!=null;
                 Message(note);
+            }
+            catch(MissingStores gap)
+            {
+                recovery=p;missing=gap.Indices;selected=missing[0];
+                string numbers=String.Join(", ",missing.Select(i=>(i+1).ToString()).ToArray());
+                if(numbers.Length<=25)
+                {
+                    hiddenButton.gameObject.SetActive(false);
+                    keepButton.gameObject.SetActive(true);
+                    Message("Keep current at "+numbers+" and load the rest?\n"+p.Keys[selected],true);
+                }
+                else Message("Too many missing stores. Check the game log.",true);
+                Plugin.Log.LogWarning("Preset "+preview.Id+" / "+p.Source+" / "+p.Name+
+                    " missing "+String.Join(", ",missing.Select(i=>(i+1)+"="+p.Keys[i]).ToArray()));
             }
             catch(Exception e){Message(e.Message,true);Plugin.Log.LogWarning("Preset: "+e.Message);}
             finally

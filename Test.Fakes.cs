@@ -8,15 +8,26 @@ namespace BepInEx
     public class BepInPlugin:Attribute {public BepInPlugin(string a,string b,string c){}}
     public class BepInDependency:Attribute {public BepInDependency(string a,string b){}}
     public class BaseUnityPlugin {public StubConfig Config=new StubConfig(); public Logging.StubLog Logger=new Logging.StubLog();}
-    public class Entry<T>{public T Value;}
+    public class Entry<T>
+    {
+        T value;
+        public Action<T> Write;
+        public T Value{get{return value;}set{this.value=value;if(Write!=null)Write(value);}}
+    }
     public class StubConfig
     {
+        public string ConfigFilePath;
         public bool Audit;
         public bool SaveOnConfigSet=true;
         public void Save(){}
         public Dictionary<string,object> Settings=new Dictionary<string,object>();
         public Entry<T> Bind<T>(string group,string key,T val,string doc)
-        {object v;if(Settings.TryGetValue(group+"/"+key,out v))return new Entry<T>{Value=(T)v};return new Entry<T>{Value=key=="AuditOnly" ? (T)(object)Audit : val};}
+        {
+            string name=group+"/"+key;
+            object v;
+            T initial=Settings.TryGetValue(name,out v)?(T)v:key=="AuditOnly" ? (T)(object)Audit : val;
+            return new Entry<T>{Value=initial,Write=x=>Settings[name]=x};
+        }
     }
     public static class Paths {public static string ConfigPath;}
 }

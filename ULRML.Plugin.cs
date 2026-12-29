@@ -8,18 +8,19 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
-[assembly: AssemblyVersion("0.4.5.0")]
-[assembly: AssemblyFileVersion("0.4.5.0")]
+[assembly: AssemblyVersion(ULRML.Plugin.Release+".0")]
+[assembly: AssemblyFileVersion(ULRML.Plugin.Release+".0")]
 
 namespace ULRML
 {
-    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.4.5")]
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts",Release)]
     [BepInIncompatibility("MoreLoadouts")]
     [BepInIncompatibility("local.universalea.loadouts")]
     [BepInIncompatibility("local.mwcma.compatibility")]
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
+        internal const string Release="0.4.7";
         const string Id="ulrml.loadouts";
         const string Cap="P220_capPack", Internal="Aryx_SmallJammingPod_Internal",
             External="Aryx_SmallJammingPod", Full="JammingPod1";
@@ -72,9 +73,10 @@ namespace ULRML
         partial void StopRuntime();
         partial void BeginChecks();
         partial void TrackLists(bool enabled);
-        void Awake()
+        bool LoadSettings()
         {
-            if (!Config.Bind("General","Enabled",true,"Enable at startup.").Value) return;
+            if (!Config.Bind("General","Enabled",true,"Enable at startup.").Value) return false;
+            UpgradeRackDefaults();
             audit=Config.Bind("General","AuditOnly",false,"Report proposed changes only. Restart after editing settings.").Value;
             bays=Config.Bind("Stations","InternalBays",true,"Add internal equipment to compatible weapons bays.").Value;
             pylons=Config.Bind("Stations","ExternalPylons",true,"Add external equipment to compatible pylons.").Value;
@@ -82,7 +84,7 @@ namespace ULRML
             full=Config.Bind("Equipment","FullSizeExternalJammer",true,"Also offer the stock JammingPod1 externally if present.").Value;
             respectMass=Config.Bind("Stations","RespectReferenceMass",true,"Bound mass by existing ordinary stores where known. The group mass limit is always checked.").Value;
             string disabled=Config.Bind("General","ExcludeAircraft","","Comma-separated, case-sensitive aircraft IDs.").Value;
-            exclude=new HashSet<string>(disabled.Split(',').Select(v=>v.Trim()),StringComparer.Ordinal);
+            exclude=Keys(disabled);
             hostOptIn=Config.Bind("Session","EnableWhenHosting",false,"Opt into changes as local host, including solo. Shares a time and plan hash via Steam Rich Presence. Friends need identical plans.").Value;
             stock=Config.Bind("Matching","StockWeapons",false,"Allow mod weapons on stock aircraft too. EA has its own switch per aircraft.").Value;
             legacy=Config.Bind("Matching","IncludeLegacySAMs",false,"Experimental air_tyen_ mounts from SAMs for Aircraft.").Value;
@@ -95,6 +97,19 @@ namespace ULRML
             strictNetwork=Switch("Session","RequireMatchingPeers",false,"Experimental. Opt in on server and clients. Requires matching ULRML plans. Incompatible clients cannot join enabled hosts.");
             allowAI=Switch("Matching","AllowAI",false,"Let AI use compatible additions. Disabled in Unrestricted mode.");
             ConfigureRuntime();
+            return true;
+        }
+        void Awake()
+        {
+            // BepInEx otherwise rewrites the entire per-aircraft config at each new binding.
+            bool save=Config.SaveOnConfigSet;
+            try
+            {
+                Config.SaveOnConfigSet=false;
+                if(!LoadSettings())return;
+                if(save)Config.Save();
+            }
+            finally {Config.SaveOnConfigSet=save;}
             patches=new Harmony(Id);
             try
             {
@@ -113,7 +128,7 @@ namespace ULRML
                 start=Time.unscaledTime;
                 active=this;
                 if(!audit) StartRuntime();
-                Logger.LogInfo("ULRML 0.4.5 waiting for Blueprinter. AuditOnly="+audit);
+                Logger.LogInfo("ULRML "+Release+" waiting for Blueprinter. AuditOnly="+audit);
             }
             catch(Exception e)
             {
@@ -315,7 +330,6 @@ namespace ULRML
             return w;
         }
         static bool Finite(float f){return !float.IsNaN(f) && !float.IsInfinity(f);}
-        static bool Has(string s,params string[] tokens){return tokens.Any(v=>s.Contains(v));}
         internal static bool Equipment(WeaponMount w)
         {
             return w && (w.jsonKey==Cap || w.jsonKey==Internal || w.jsonKey==External || w.jsonKey==Full);
@@ -334,7 +348,7 @@ namespace ULRML
             if(s==null || s.weaponOptions==null || s.hardpoints==null ||
                 s.hardpoints.Count==0) return "no usable station";
             string n=(s.name??"").ToLowerInvariant();
-            if(Has(n,"gun","cannon","turret","cargo","rescue","crew","seat","passenger","sling","hook",
+            if(Rules.Any(n,"gun","cannon","turret","cargo","rescue","crew","seat","passenger","sling","hook",
                 "buoy","sonar","chute","tank","fuel","radome","radar","laser","countermeasure","flare",
                 "chaff","equipment","troop","spine","engine","booster","defensive","defence","jammer",
                 "jamming","dorsal","avionics","ecm","camera","sensor","nuclear","strategic","nuke",
@@ -346,16 +360,19 @@ namespace ULRML
                   (hp.BuiltInTurrets!=null && hp.BuiltInTurrets.Length>0)) return "fixed equipment or no transform";
                 if(hp.bayDoors!=null && hp.bayDoors.Length>0) bay=true;
             }
-            bay |= Has(n,"bay","internal","recess");
+            bay |= Rules.Any(n,"bay","internal","recess");
             if(s.weaponOptions.Any(w=>w && (w.Cargo || w.Troops || w.slingloadHook || w.tailHook))) return "cargo or hook";
             if(!Finite(s.massLimit) || s.massLimit<0) return "invalid mass limit";
-            var normal=s.weaponOptions.Where(Reference).ToList();
-            if(normal.Count==0) return "no ordinary weapon option";
-            bool inside=bay;
-            if(Rules.Extended(n,bay) && !normal.Any(w=>Describe(w,inside,true)!=null))
-                return "no conventional reference";
-            foreach(var w in normal) if(Finite(w.mass) && w.mass>reference) reference=w.mass;
-            return null;
+            bool ordinary=false,needsExample=Rules.Extended(n,bay);
+            foreach(var w in s.weaponOptions)
+            {
+                if(!Reference(w))continue;
+                ordinary=true;
+                if(needsExample && Describe(w,bay,true)!=null)needsExample=false;
+                if(Finite(w.mass) && w.mass>reference)reference=w.mass;
+            }
+            if(!ordinary)return "no ordinary weapon option";
+            return needsExample ? "no conventional reference" : null;
         }
         internal static bool Fits(WeaponMount w,HardpointSet s,float reference,bool strict)
         {

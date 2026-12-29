@@ -9,6 +9,15 @@ using Menu=ULRML.Fit.ShowListPatch;
 
 namespace ULRML
 {
+    internal sealed class MissingStores : InvalidOperationException
+    {
+        internal readonly int[] Indices;
+        internal MissingStores(Preset p,List<int> gaps)
+            :base("Unavailable at "+(gaps[0]+1)+" - "+p.Keys[gaps[0]]+
+                (gaps.Count>1?" (+"+(gaps.Count-1)+" more)":""))
+        {Indices=gaps.ToArray();}
+    }
+
     // All reads and writes stay on the native selectors. No global weapon search or injection.
     internal sealed class Preview
     {
@@ -51,10 +60,11 @@ namespace ULRML
                 throw new InvalidOperationException("A mount has no save ID.");
             return p;
         }
-        internal string Apply(Preset target)
+        internal string Apply(Preset target,int[] keep=null)
         {
             if(target.Aircraft!=(target.Legacy?Unit:Id))throw new InvalidOperationException("Different aircraft.");
             var wanted=new WeaponMount[Slots.Count];
+            var gaps=new List<int>();
             string reason=target.Check(layout,Slots.Count,(i,key)=>{
                 int matches=0;
                 var set=Menu.Station(Slots[i]);
@@ -68,10 +78,23 @@ namespace ULRML
                     if(matches==0 || wanted[i]!=m)matches++;
                     wanted[i]=m;
                 }
+                // Collect missing imported weapons without letting a layout or ambiguity error through.
+                if(matches==0 && target.Legacy && key!=""){gaps.Add(i);return 1;}
                 return matches;
             });
             if(reason!=null)throw new InvalidOperationException(reason);
+            if(gaps.Count!=0 && (keep==null || !gaps.SequenceEqual(keep)))
+                throw new MissingStores(target,gaps);
+            if(keep!=null && gaps.Count==0)throw new InvalidOperationException("Options changed. Select the preset again.");
             var before=Slots.Select(s=>s.GetValue()).ToArray();
+            foreach(int i in gaps)
+            {
+                var current=before[i];
+                var station=Menu.Station(Slots[i]);
+                if(current && (station?.weaponOptions==null || !station.weaponOptions.Contains(current)))
+                    throw new InvalidOperationException("Recheck station "+(i+1)+".");
+                wanted[i]=current;
+            }
             float level=fuel.value;
             int colour=paint?paint.value:-1, next=-1;
             if(paint && liveries!=null && target.Livery!="")
@@ -103,6 +126,8 @@ namespace ULRML
                 }
                 throw;
             }
+            if(gaps.Count!=0)return "Kept "+gaps.Count+" station(s). Save a local copy to reuse."+
+                (next<0 && target.Livery!=""?" Paint kept.":"");
             return next<0 && target.Livery!="" ? "Loaded. Current livery retained." : "Loaded "+target.Name;
         }
         void Stage(WeaponMount[] mounts)

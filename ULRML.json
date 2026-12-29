@@ -1,7 +1,7 @@
 {
   "id": "ULRML",
   "displayName": "Universally Less Restrictive Modded Loadouts",
-  "description": "Native loadout cards, scrollable aircraft presets, rack fitting and optional matching peers. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
+  "description": "Native loadout cards, scrollable aircraft presets, automatic Balanced rack fitting and optional matching peers. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
   "tags": [
     "Aircraft",
     "Weapons",
@@ -25,12 +25,12 @@
   "artifacts": [
     {
       "fileName": "ULRML.dll",
-      "version": "0.4.5.0",
+      "version": "0.4.7.0",
       "category": "preRelease",
       "type": "plugin",
       "gameVersion": "0.35.4",
-      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.5.0/ULRML.dll",
-      "hash": "sha256:b0b9bcf0d8de23ec4b6d656dc9d6d2aa65e05552e188de20e88249cf258cef34",
+      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.7.0/ULRML.dll",
+      "hash": "sha256:d261e6bcd11a4d577d55aa19e1fac89a384a9d8a0c29be7364416e605b976596",
       "dependencies": [
         {
           "id": "com.nikkorap.blueprinter",

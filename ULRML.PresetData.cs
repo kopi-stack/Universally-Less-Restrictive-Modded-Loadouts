@@ -6,6 +6,20 @@ using System.Linq;
 
 namespace ULRML
 {
+    internal static class PresetFocus
+    {
+        internal static bool Enter(bool editing,ref bool typing)
+        {
+            if(!editing || typing)return false;
+            typing=true;
+            return true;
+        }
+        internal static void Exit(bool acquired,ref bool typing)
+        {
+            if(acquired)typing=false;
+        }
+    }
+
     internal sealed class Preset
     {
         internal string Aircraft, Name, Layout="", Livery="", Source="";
@@ -54,16 +68,57 @@ namespace ULRML
         }
     }
 
+    internal sealed class PresetConfirmation
+    {
+        internal Preset Target {get;private set;}
+        internal string Operation {get;private set;}
+        float deadline;
+
+        internal bool Expired(float now){return Target!=null && now>deadline;}
+        internal void Clear(){Target=null;Operation=null;}
+        internal bool Request(Preset item,string action,float now)
+        {
+            if(item==null)throw new ArgumentNullException("item");
+            if(Target==item && Operation==action && !Expired(now)){Clear();return true;}
+            Target=item;Operation=action;deadline=now+5f;
+            return false;
+        }
+    }
+
     internal sealed class PresetBook
     {
         const string Header="ULRML presets v1";
         readonly string path;
         List<Preset> local=new List<Preset>();
         readonly Dictionary<string,List<Preset>> imported=new Dictionary<string,List<Preset>>(StringComparer.Ordinal);
-        string[] snapshot;
+        string[] snapshot,hiddenSnapshot;
+        readonly string hiddenPath;
+        HashSet<string> hidden=new HashSet<string>(StringComparer.Ordinal);
+        static string HiddenKey(Preset p){return p.Source+"\t"+p.Encode();}
+        internal bool IsHidden(Preset p){return p.Legacy && hidden.Count!=0 && hidden.Contains(HiddenKey(p));}
+
+        internal void SetHidden(Preset p,bool hide)
+        {
+            List<Preset> rows;
+            if(p==null || !p.Legacy || !imported.TryGetValue(p.Aircraft,out rows) || !rows.Contains(p))
+                throw new InvalidOperationException("Only imported rows can be hidden.");
+            string key=HiddenKey(p);
+            var next=new HashSet<string>(hidden,StringComparer.Ordinal);
+            if(hide ? !next.Add(key) : !next.Remove(key))return;
+            string[] lines=next.OrderBy(k=>k,StringComparer.Ordinal).ToArray();
+            WriteSnapshot(hiddenPath,lines,hiddenSnapshot);
+            hidden=next;
+            hiddenSnapshot=lines;
+        }
         internal PresetBook(string file)
         {
             path=file;
+            hiddenPath=file+".hidden";
+            if(File.Exists(hiddenPath))
+            {
+                hiddenSnapshot=File.ReadAllLines(hiddenPath);
+                hidden.UnionWith(hiddenSnapshot);
+            }
             if(!File.Exists(path))return;
             snapshot=File.ReadAllLines(path);
             if(snapshot.Length==0 || snapshot[0]!=Header)throw new InvalidDataException("Unknown preset file version.");
@@ -92,8 +147,14 @@ namespace ULRML
                 Preset.Decode(next.Encode());
                 changed.Insert(0,next);
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
             var lines=new[]{Header}.Concat(changed.Select(p=>p.Encode())).ToArray();
+            WriteSnapshot(path,lines,snapshot);
+            local=changed;
+            snapshot=lines;
+        }
+        static void WriteSnapshot(string path,string[] lines,string[] snapshot)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try
             {
@@ -105,8 +166,6 @@ namespace ULRML
                         throw new IOException("Presets changed on disk. Restart first.");
                     File.Replace(temp,path,path+".bak");
                 }
-                local=changed;
-                snapshot=lines;
             }
             finally {if(File.Exists(temp))File.Delete(temp);}
         }

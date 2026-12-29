@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace ULRML
 {
@@ -78,6 +77,8 @@ namespace ULRML
             return value > 0 && !float.IsInfinity(value) && !float.IsNaN(value);
         }
 
+        static readonly int[] TrialSizes={2,4,6,8,12,16,24,32,40,50};
+
         // Evidence is limited to the pre-scan lists. A matching rack in another
         // aircraft is only a proxy for fit, especially with closed bay doors.
         internal static string Evaluate(Store rack, List<Store> original, bool bay, float limit,
@@ -87,21 +88,30 @@ namespace ULRML
                 !Positive(rack.Kg) || float.IsNaN(limit) || float.IsInfinity(limit) || limit < 0 ||
                 (limit > 0 && rack.Kg > limit + 0.01f)) return "limit";
             bool wider=sameRole && rack.Kind!="missile" && !String.IsNullOrEmpty(rack.Kind);
-            var anchors = original.Where(x => x.Inside == bay && x.Count > 0 && Positive(x.Kg) &&
-                (x.Kg + 0.01f >= rack.Kg || (useLimit && Positive(limit))) &&
-                (relax || (x.Kind == rack.Kind && (wider || rack.Shared.Contains(x.Key))))).ToList();
-            if (anchors.Count == 0) return "no anchor";
-            if (anchors.Any(x => x.Count >= rack.Count))
+            // One pass per candidate. An exact shared rack has priority over a same-role match.
+            int most=0;
+            bool useStationMass=useLimit && limit>0;
+            foreach(var x in original)
             {
-                if(relax)return "override";
-                return anchors.Any(x=>x.Count>=rack.Count && rack.Shared.Contains(x.Key)) ? "match" : "same role";
+                if(x.Inside!=bay || x.Count<1 || !Positive(x.Kg))continue;
+                if(!useStationMass && x.Kg+0.01f<rack.Kg)continue;
+                if(!relax && x.Kind!=rack.Kind)continue;
+                bool shared=!relax && rack.Shared.Contains(x.Key);
+                if(!relax && !wider && !shared)continue;
+                if(x.Count>=rack.Count)
+                {
+                    if(relax)return "override";
+                    if(shared)return "match";
+                }
+                most=Math.Max(most,x.Count);
             }
-            if (approved) return "approved trial";
-            if (!trial) return "review";
-            // Extrapolate by at most one rung. Do not multiply existing stores.
-            int count = anchors.Max(x => x.Count);
-            int next = new[]{2,4,6,8,12,16,24,32,40,50}.FirstOrDefault(x => x > count);
-            return rack.Count <= next ? "trial" : "review";
+            if(most==0)return "no anchor";
+            if(most>=rack.Count)return "same role";
+            if(approved)return "approved trial";
+            if(trial)
+                foreach(int size in TrialSizes)
+                    if(size>most)return rack.Count<=size ? "trial" : "review";
+            return "review";
         }
     }
 }

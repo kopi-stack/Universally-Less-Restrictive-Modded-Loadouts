@@ -21,13 +21,14 @@ namespace ULRML
         TMP_Text station,title,capacity,body,status,listTitle,empty,fold;
         ScrollRect list,description;
         TMP_InputField input;
-        Button undoButton;
+        Button undoButton,keepButton,hiddenButton;
+        TMP_Text hiddenLabel;
         Vector2 offset,screen;
         sealed class CellRow
         {
             internal RectTransform rect;
-            internal TMP_Text name,meta;
-            internal Button delete;
+            internal TMP_Text name,meta,actionLabel;
+            internal Button action,load;
             internal Preset preset;
         }
         readonly CellRow[] pool=new CellRow[Visible+1];
@@ -115,9 +116,9 @@ namespace ULRML
             bar.gameObject.AddComponent<PanelGrip>().panel=this;
             Fill(Rect(bar,"Accent",0,0,4,32),Green).raycastTarget=false;
             Text(bar,"LOADOUT",12,0,120,32,17,Ink);
-            Text(bar,"ULRML   /   0.4.5",144,0,154,32,13,Dim,TextAlignmentOptions.MidlineRight);
+            Text(bar,"ULRML   /   "+Plugin.Release,144,0,154,32,13,Dim,TextAlignmentOptions.MidlineRight);
             var toggle=ButtonAt(bar,"−",W-42,3,38,26,Box,()=>{
-                collapsed=!collapsed;Position();DisplaySelection();
+                CancelConfirmation();collapsed=!collapsed;Position();DisplaySelection();
             });
             fold=toggle.GetComponentInChildren<TMP_Text>(true);
             details=Rect(root,"Payload",10,38,W-20,139);
@@ -130,17 +131,37 @@ namespace ULRML
             bodyThumb=Indicator(description);
             body=Text(description.content,"",6,3,316,58,14,Ink,TextAlignmentOptions.TopLeft,true);
             controls=Rect(root,"Presets",10,183,330,242);
-            listTitle=Text(controls,"PRESETS",0,0,223,26,15,Ink);
+            listTitle=Text(controls,"PRESETS",0,0,140,26,15,Ink);
+            hiddenButton=ButtonAt(controls,"Hidden",144,0,106,25,Box,ToggleHidden);
+            hiddenLabel=hiddenButton.GetComponentInChildren<TMP_Text>(true);
+            hiddenButton.gameObject.SetActive(false);
+            keepButton=ButtonAt(controls,"Keep current",144,0,106,25,Box,KeepCurrent);
+            keepButton.gameObject.SetActive(false);
             undoButton=ButtonAt(controls,"Undo",255,0,75,25,Box,()=>Load(undo));
             var field=Rect(controls,"Name",0,30,215,28);
             var bg=Fill(field,Field);
-            var view=Rect(field,"Editor",6,0,203,28);view.gameObject.AddComponent<RectMask2D>();
-            var hint=Text(view,"Name / filter",0,0,203,28,15,Dim);
-            var value=Text(view,"",0,0,203,28,15,Ink);
+            // The TMP caret is a sibling of the text. Give both the same inset and line metrics.
+            var view=Rect(field,"Editor",6,3,203,22);
+            view.gameObject.AddComponent<RectMask2D>();
+            var hint=Text(view,"Name / filter",0,0,203,22,15,Dim,TextAlignmentOptions.Left);
+            var value=Text(view,"",0,0,203,22,15,Ink,TextAlignmentOptions.Left);
+            foreach(var line in new[]{hint,value})
+            {
+                var rt=line.rectTransform;
+                rt.anchorMin=Vector2.zero;rt.anchorMax=Vector2.one;
+                rt.pivot=new Vector2(0,.5f);
+                rt.offsetMin=rt.offsetMax=Vector2.zero;
+                line.enableAutoSizing=false;
+                line.margin=new Vector4(2,0,2,0);
+            }
             value.overflowMode=TextOverflowModes.Overflow;
             input=field.gameObject.AddComponent<TMP_InputField>();
             input.targetGraphic=bg;input.textViewport=view;input.textComponent=value;input.placeholder=hint;
             input.lineType=TMP_InputField.LineType.SingleLine;input.characterLimit=40;input.richText=false;
+            input.pointSize=15;input.caretWidth=1;input.customCaretColor=true;input.caretColor=Ink;
+            input.selectionColor=new Color(.30f,.62f,.40f,.45f);
+            input.onSelect.AddListener(_=>activatedFrame=Time.frameCount);
+            input.onEndEdit.AddListener(_=>{activatedFrame=-1;endedFrame=Time.frameCount;});
             input.onValueChanged.AddListener(Filter);
             ButtonAt(controls,"×",219,30,31,28,Box,()=>input.text="");
             ButtonAt(controls,"Save",255,30,75,28,Green,Save);
@@ -151,18 +172,32 @@ namespace ULRML
             {
                 var row=pool[i]=new CellRow();
                 row.rect=Rect(list.content,"Preset",0,i*RowHeight,330,RowHeight-2);
-                var button=ButtonAt(row.rect,"",0,0,330,RowHeight-2,i%2==0?Row:Alt,()=>Load(row.preset));
-                row.name=Text((RectTransform)button.transform,"",7,0,202,34,15,Ink);
-                row.meta=Text((RectTransform)button.transform,"",211,0,78,34,12,Dim,TextAlignmentOptions.MidlineRight);
-                row.delete=ButtonAt(row.rect,"×",297,3,29,28,Red,()=>Remove(row.preset));
+                row.load=ButtonAt(row.rect,"",0,0,254,RowHeight-2,i%2==0?Row:Alt,()=>Load(row.preset));
+                row.name=Text((RectTransform)row.load.transform,"",7,0,174,34,15,Ink);
+                row.meta=Text((RectTransform)row.load.transform,"",183,0,66,34,12,Dim,TextAlignmentOptions.MidlineRight);
+                row.action=ButtonAt(row.rect,"Delete",258,2,68,30,Red,()=>ManagePreset(row.preset));
+                row.actionLabel=row.action.GetComponentInChildren<TMP_Text>(true);
+                row.actionLabel.fontSize=14;
             }
             list.onValueChanged.AddListener(_=>DrawRows());
             status=Text(root,"",10,430,330,36,13,Dim,TextAlignmentOptions.MidlineLeft,true);
+        }
+        void UpdateActions()
+        {
+            foreach(var row in pool)
+            {
+                if(row==null || row.preset==null)continue;
+                bool imported=row.preset.Legacy;
+                bool armed=confirmation.Target==row.preset && confirmation.Operation=="delete";
+                row.actionLabel.text=imported ? (hiddenView?"Restore":"Hide") : (armed?"Confirm":"Delete");
+                row.action.image.color=imported ? (hiddenView?Green:Box) : (armed?new Color(.76f,.19f,.13f):Red);
+            }
         }
         void DrawRows()
         {
             int first=Math.Max(0,Mathf.FloorToInt(list.content.anchoredPosition.y/RowHeight));
             if(topRow==first)return;
+            if(confirmation.Operation=="delete")CancelConfirmation();
             topRow=first;
             for(int i=0;i<pool.Length;i++)
             {
@@ -171,13 +206,14 @@ namespace ULRML
                 Preset entry=n<filtered.Count?filtered[n]:null;
                 row.rect.gameObject.SetActive(entry!=null);
                 row.rect.anchoredPosition=new Vector2(0,-n*RowHeight);
-                if(row.preset==entry)continue;
                 row.preset=entry;
                 if(entry==null)continue;
+                row.load.interactable=!hiddenView;
                 row.name.text=entry.Name;
-                row.meta.text=(entry.Legacy?entry.Source+"  ":"")+Mathf.RoundToInt(entry.Fuel*100)+"%";
-                row.delete.gameObject.SetActive(!entry.Legacy);
+                string fuel=Mathf.RoundToInt(entry.Fuel*100)+"%";
+                row.meta.text=entry.Legacy?entry.Source+"\n"+fuel:fuel;
             }
+            UpdateActions();
         }
         void Body(string value)
         {

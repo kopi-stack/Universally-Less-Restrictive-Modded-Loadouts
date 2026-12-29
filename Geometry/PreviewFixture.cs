@@ -120,6 +120,45 @@ public class PreviewChecks
         Check(before.SameLoad(preview.Snapshot("Undone")),"undo");
         p.Livery="missing";
         Check(preview.Apply(p).Contains("retained") && menu.liveryDropdown.value==0 && right.current==b,"optional livery");
+        var matched=preview.Snapshot("Current");
+        p.Keys[1]="retired";p.Keys[0]="aa";
+        int[] missing=null;
+        try {preview.Apply(p);} catch(MissingStores gap){missing=gap.Indices;}
+        Check(missing!=null && missing.Length==1 && missing[0]==1 && matched.SameLoad(preview.Snapshot("Check")),"report only the missing station without applying");
+        bool rejected=false;
+        try{preview.Apply(p,new[]{0});}catch(MissingStores){rejected=true;}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"stale approval never skips another station");
+        preview.Apply(p,missing);
+        Check(left.current==a && right.current==b,"keep current on missing station and load the rest");
+        preview.Apply(matched);
+        Check(left.current==null && right.current==b,"undo recovery");
+        right.set.blocked=true;
+        rejected=false;
+        try{preview.Apply(p,missing);}catch(InvalidOperationException ex){rejected=ex.Message.Contains("blocked");}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"recovery still checks station restrictions");
+        right.set.blocked=false;
+        p.Keys[0]="other_missing";
+        rejected=false;
+        try{preview.Apply(p,missing);}catch(MissingStores gap){rejected=gap.Indices.Length==2;}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"different missing list needs new consent");
+        p.Keys[1]="bb";p.Keys[0]="aa";
+        rejected=false;
+        try{preview.Apply(p,missing);}catch(InvalidOperationException ex){rejected=ex.Message.Contains("changed");}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"newly available rack needs a fresh load");
+        var local=preview.Snapshot("Local");local.Keys[1]="absent";
+        rejected=false;
+        try{preview.Apply(local,new[]{1});}catch(InvalidOperationException ex){rejected=!(ex is MissingStores);}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"strict local preset handling");
+        bool typing=false;
+        var mark=PresetFocus.Enter(true,ref typing);
+        Check(typing && mark,"focus before chat checks");
+        var nested=PresetFocus.Enter(true,ref typing);
+        PresetFocus.Exit(nested,ref typing);
+        Check(typing && !nested,"existing input focus preserved");
+        PresetFocus.Exit(mark,ref typing);
+        Check(!typing,"chat shortcut restored");
+        mark=PresetFocus.Enter(false,ref typing);
+        Check(!typing && !mark,"normal chat check unaffected");
         return n;
     }
 }

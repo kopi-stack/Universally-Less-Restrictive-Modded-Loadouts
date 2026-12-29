@@ -1,8 +1,16 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.4.5 | Nuclear Option 0.35.4 | Experimental build**
+**ULRML 0.4.7 | Nuclear Option 0.35.4 | Experimental build**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
+
+## Changes in 0.4.7
+
+**AutoFitRacks is enabled by default in Balanced.** ULRML considers larger existing racks automatically. The configured round ceilings, mass checks, weapon roles, geometry checks, hidden entries and option cap still apply. A rack may pass one check and still be unavailable. The first scan can take longer while new combinations are measured. Keep your existing fit cache.
+
+On the first enabled launch with an original 0.4.0 to 0.4.6 config where every stored AutoFitRacks switch is false, ULRML makes a backup beside the config named **ulrml.loadouts.cfg.pre-0.4.7.bak**. It enables those old switches once. Old configs with a mixture of true and false keep their choices. New aircraft start with the switch on. You can opt out per aircraft after upgrading. The Realistic and Unrestricted profiles keep their existing rules.
+
+The scanner separates internal and external stores, checks reference racks in one pass and indexes hangar stations by aircraft. Repeated menu lookups reuse those indexes until the loadout plan changes. The preset file format and keybindings are unchanged.
 
 ## Install and first run
 
@@ -20,10 +28,10 @@ Drag the header to move the right-centre panel during the current hangar session
 
 - Hover a choice to preview it. Close the dropdown to return to the equipped selection. Use **<** and **>** to inspect other stations without changing their weapons. Scroll long descriptions independently. Author text takes priority, with a short fallback assembled from available weapon details.
 - **Qty / Max** means the selected or previewed quantity and largest listed quantity **per mount**. The family uses the displayed name, role and nuclear/strategic flags. A pod without an ammunition count is one item. A linked pair can carry multiple mounts. Neighbour conflicts, mission limits or identical names used by separate packs can affect the practical maximum.
-- Type in **Name / filter** to narrow the list. **Save** captures all current station IDs, fuel fraction and livery key. Press Save again within five seconds to overwrite a same-name local entry. The small cross by the input clears the filter. The red cross beside a local save requires two clicks to delete.
+- Type in **Name / filter** to narrow the list. While you type, the game and NO_ChatUI see the input field as active during their chat hotkey checks. Click outside the box or finish editing to chat again. The caret uses the name field's font size and a padded viewport. **Save** captures all current station IDs, fuel fraction and livery key. Press Save again within five seconds to overwrite a same-name local entry. The small cross by the input clears the filter. Use **Delete** beside a local save, then **Confirm** on the same row within five seconds. Changing the filter, switching aircraft, scrolling to a different set of rows or collapsing the panel cancels the prompt. Deleting a save leaves the equipped loadout in place. The previous file is retained in **Presets.tsv.bak** until the next save or deletion.
 - Scroll the list and click a row to apply it. **Undo** restores the previous selection once, including its fuel and livery when available. Reopening or changing aircraft clears Undo. Loading is manual. The panel never auto-applies a preset on spawn or edits a named save as you change the aircraft.
-- Rows marked **Legacy** and **Spiny** come from the original config files. Load one and save under a name to make an editable local copy. Matching local and imported names can coexist. The percentage in each row is fuel.
-- The panel checks the current dropdowns, station restrictions, hidden additions and configured neighbour checks. A missing or ambiguous weapon stops the load. If the game rejects the selection, the panel attempts to restore the previous preview. If a livery is unavailable, it keeps the current paint. Cargo mounts are included, while the cargo manifest remains under the game's cargo manager.
+- Rows marked **Legacy** and **Spiny** come from the original config files. Load one and save under a name to make an editable local copy. Matching local and imported names can coexist. The percentage in each row is fuel. Use **Hide** to remove a Legacy or Spiny entry from your list. **Hidden** appears beside the preset count when an aircraft has hidden entries. Open it and press **Restore** to show one again. This preference lives in **Presets.tsv.hidden** beside the local saves. The original config files stay intact.
+- The panel checks the current dropdowns, station restrictions, hidden additions and configured neighbour checks. A missing or ambiguous weapon stops the initial load. For a Legacy or Spiny entry with missing weapons, the panel identifies the affected station numbers. Select **Keep current** to retain what is already on those stations (including empty), then apply the rest of the preset, including intentionally empty stations. To choose replacements yourself, equip them first and select the imported preset again. Confirm the result before saving a local copy. Ambiguous matches, incompatible layouts and blocked combinations remain strict. No third-party config is modified. If the game rejects the selection, the panel attempts to restore the previous preview. If a livery is unavailable, it keeps the current paint. Cargo mounts are included, while the cargo manifest remains under the game's cargo manager.
 
 ### Storage and compatibility
 
@@ -75,19 +83,19 @@ All profiles require a registered mount, usable hardpoints and an available shap
 | SkipGroups | Comma-separated group numbers to leave alone, such as 1,3 |
 | SameRoleGroups | Additional group numbers or * for eligible same-role matching without a shared mount ID |
 | UseStationLimitGroups | Exact group numbers for a heavier candidate up to a positive declared limit. No effect without a declared limit |
-| AutoFitRacks | Optional in Balanced. Tests larger existing rack sizes up to the ceilings, within mass and physical limits |
+| AutoFitRacks | Enabled by default in Balanced. Tests larger existing racks within the configured limits |
 | TrialLargerRacks | Tries one count bracket above existing evidence |
 | ApproveLarger | Comma-separated groupIndex:mountID pairs above the usual count. Physical checks still apply in Balanced |
 | Block | A mount ID or groupIndex:mountID. Blocks take priority |
 | OverrideRestrictions | Relaxes shared rack and role checks on ordinary mod aircraft groups. The aircraft's own plugin may still reject the choice |
 | PylonMax / BayMax | Maximum rounds per mount, up to 8 external and 50 internal. Zero stops weapon additions for that type |
 
-Example for testing larger racks on one aircraft. Edit its existing section after the first scan.
+To opt out on one aircraft, edit its existing section after the first scan and restart. Set TrialLargerRacks to false and clear ApproveLarger as well if you previously enabled those separate overrides.
 
 ```ini
 [Aircraft.UT_Angler]
 Profile = Balanced
-AutoFitRacks = true
+AutoFitRacks = false
 ```
 
 The adapter checks power and component requirements for Aryx jammer pods, the stock jammer and the Primrose capacitor. The capacitor needs its original pack and both attach/remove hooks. No equipment pack is bundled. Extended groups receive weapons only.
@@ -112,4 +120,4 @@ Run **build.ps1** with PowerShell 7.4 or later and the game installed. The scrip
 
 This AI-assisted project adapts code from [Echocean20/MoreLoadouts v1.6.0](https://github.com/Echocean20/MoreLoadouts/tree/v1.6.0), commit f79cf5f6fb9781cc660c3c0238d5f6d9e4dcca94. The adapted fitting, native menu, AI, caching and network code is covered by the [MIT notice](Fitting/LICENSE), also embedded in the DLL as ULRML.MoreLoadouts.LICENSE. Preserve the notice when redistributing.
 
-[Download ULRML 0.4.5](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.5.0/ULRML.dll) | [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Download ULRML 0.4.7](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.7.0/ULRML.dll) | [Third-party notices](THIRD_PARTY_NOTICES.md)

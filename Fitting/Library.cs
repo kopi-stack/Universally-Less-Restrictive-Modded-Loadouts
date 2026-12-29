@@ -21,6 +21,20 @@ namespace ULRML.Fit
     internal static class Library
     {
         static readonly List<Entry> Entries=new List<Entry>();
+        // A list instance identifies the live station. Preview clones use the aircraft fallback.
+        static readonly Dictionary<List<WeaponMount>,Entry> ByList=new Dictionary<List<WeaponMount>,Entry>();
+        static ILookup<string,Entry> ByAircraft;
+        static ILookup<string,Slot> AircraftSlots;
+
+        static void ClearIndex()
+        {
+            Offered=false;
+            Entries.Clear();
+            ByList.Clear();
+            ByAircraft=null;
+            AircraftSlots=null;
+            Neighbours.Reset();
+        }
         internal static bool Offered {get;private set;}
         static List<Slot> Slots=new List<Slot>();
         internal static List<Store> Stores=new List<Store>();
@@ -29,8 +43,7 @@ namespace ULRML.Fit
             results.TryGetValue((set,mount),out var r) ? r : "unverified geometry";
         internal static void Track(bool enabled,IEnumerable<Plugin.Plan> plans)
         {
-            Offered=false;
-            Entries.Clear();Neighbours.Reset();
+            ClearIndex();
             if(!enabled)return;
             foreach(var p in plans)
             foreach(var pair in p.Added)
@@ -39,11 +52,15 @@ namespace ULRML.Fit
                 Entries.Add(new Entry{craftKey=p.Definition.jsonKey,index=pair.Key,slotName=s.name,warnOnly=p.Mode==FitMode.Unrestricted,
                     list=s.weaponOptions,original=s.weaponOptions.Except(pair.Value).ToList(),addedSet=new HashSet<WeaponMount>(pair.Value)});
             }
+            foreach(var entry in Entries)
+                if(!ByList.ContainsKey(entry.list))ByList.Add(entry.list,entry);
+            ByAircraft=Entries.ToLookup(e=>e.craftKey);
+            AircraftSlots=Slots.ToLookup(s=>s.craftKey);
             Offered=true;
         }
         internal static void Reset()
         {
-            Offered=false;Entries.Clear();results.Clear();Stores.Clear();Slots.Clear();
+            ClearIndex();results.Clear();Stores.Clear();Slots.Clear();
             MeshReader.Forget();
         }
 
@@ -162,9 +179,7 @@ namespace ULRML.Fit
             List<WeaponMount> list = set?.weaponOptions;
             if (!Offered || list == null)
                 return null;
-            foreach (Entry entry in Entries)
-                if (ReferenceEquals(entry.list, list))
-                    return entry;
+            if(ByList.TryGetValue(list,out var exact))return exact;
             // Another aircraft can have the same list from the start that this mod made for one.
             if(set.hardpoints==null)return null;
             Transform place = set.hardpoints.Where(h=>h!=null).Select(h => h.transform).FirstOrDefault(t => t != null);
@@ -172,7 +187,8 @@ namespace ULRML.Fit
             string craft = aircraft == null || aircraft.definition == null ? null : aircraft.definition.jsonKey;
             Entry best = null;
             int length = 0;
-            foreach (Entry entry in Entries.Where(e => craft == null || e.craftKey == craft))
+            IEnumerable<Entry> candidates=craft==null ? Entries : ByAircraft[craft];
+            foreach (Entry entry in candidates)
                 // Left and right, or front and rear, often have the same.
                 if ((entry.list.Count > length || entry.list.Count == length && entry.slotName == set.name) && StartsWith(list, entry.list))
                 {
@@ -180,8 +196,14 @@ namespace ULRML.Fit
                     length = entry.list.Count;
                 }
             // It may also be one of this aircraft's that nothing was added to.
-            return Slots.Any(s => s.craftKey == craft && s.set.weaponOptions!=null && s.set.weaponOptions.Count >= length && StartsWith(list, s.set.weaponOptions)
-                && !Entries.Any(e => ReferenceEquals(e.list, s.set.weaponOptions))) ? null : best;
+            if(best==null)return null;
+            foreach(var slot in AircraftSlots[craft])
+            {
+                var original=slot.set.weaponOptions;
+                if(original!=null && original.Count>=length && !ByList.ContainsKey(original) && StartsWith(list,original))
+                    return null;
+            }
+            return best;
         }
 
         private static bool StartsWith(List<WeaponMount> list, List<WeaponMount> start)

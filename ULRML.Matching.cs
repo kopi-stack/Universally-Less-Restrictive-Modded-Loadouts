@@ -48,7 +48,7 @@ namespace ULRML
             return found;
         }
 
-        List<Store> Catalogue(List<AircraftDefinition> list,HashSet<string> duplicates,HashSet<HardpointSet> shared)
+        ILookup<bool,Store> Catalogue(List<AircraftDefinition> list,HashSet<string> duplicates,HashSet<HardpointSet> shared)
         {
             var pool=new Dictionary<string,Store>(StringComparer.Ordinal);
             var ambiguous=new HashSet<string>(book.weaponMounts.Where(w=>w).Distinct()
@@ -79,7 +79,7 @@ namespace ULRML
                 }
                 catch(Exception e){Warn("Donor "+d.jsonKey+": "+e.Message);}
             }
-            return pool.Values.OrderBy(x=>x.Key,StringComparer.Ordinal).ToList();
+            return pool.Values.OrderBy(x=>x.Key,StringComparer.Ordinal).ToLookup(x=>x.Inside);
         }
 
         // Encode delimiters in IDs so different aircraft never share a config section.
@@ -91,39 +91,47 @@ namespace ULRML
         bool Switch(string section,string key,bool value,string help)
         { return Config.Bind(section,key,value,help).Value; }
 
-        Plan Build(AircraftDefinition d,HashSet<HardpointSet> shared,List<Store> catalogue,
+        static bool Blocked(HashSet<string> blocks,string prefix,string key)
+        {
+            return blocks.Count>0 && (blocks.Contains(key) || blocks.Contains(prefix+key));
+        }
+
+        internal struct RackChoice
+        {
+            internal Store Rack;
+            internal bool Approved;
+            internal string Reason;
+        }
+
+        // Take one candidate from each role in turn. Stable ordering preserves the
+        // catalogue's ID order for ties, including when peers load packs differently.
+        internal static IEnumerable<RackChoice> Ranked(List<RackChoice> choices)
+        {
+            if(choices.Count==0)yield break;
+            var groups=choices.GroupBy(x=>x.Rack.Kind).OrderBy(g=>g.Key,StringComparer.Ordinal)
+                .Select(g=>g.OrderByDescending(x=>x.Approved)
+                    .ThenByDescending(x=>x.Reason=="match")
+                    .ThenByDescending(x=>x.Rack.Count).ToArray()).ToList();
+            int rounds=groups.Max(g=>g.Length);
+            for(int i=0;i<rounds;i++)
+                foreach(var group in groups)
+                    if(i<group.Length)yield return group[i];
+        }
+
+        Plan Build(AircraftDefinition d,HashSet<HardpointSet> shared,ILookup<bool,Store> catalogue,
                    WeaponMount inside,WeaponMount outside,WeaponMount large,WeaponMount cap)
         {
-            string id=d.jsonKey, cfg=Section(id);
-            bool mod=registered.Contains(id) || Rules.KnownVariant(id) || extraPlanes.Contains(id) ||
-                (captured && !originals.Contains(id));
-            bool enabled=Switch(cfg,"Enabled",true,"Disable all ULRML additions for this aircraft.");
-            bool extend=Switch(cfg,"ExtendedStations",true,"Try same-role racks on heater bays, rails, auxiliary and unrecognised weapon groups.");
-            var wider=Keys(Config.Bind(cfg,"SameRoleGroups","","Additional group numbers, comma-separated, or * for all eligible groups. Check clearance.").Value);
-            var limits=Keys(Config.Bind(cfg,"UseStationLimitGroups","","Experimental. Exact group numbers allowed heavier weapons up to a positive declared station limit. Check clearance.").Value);
-            var skip=Keys(Config.Bind(cfg,"SkipGroups","","Group numbers, comma-separated. Skip all additions on these stations.").Value);
-            var profile=Policy.Mode(Config.Bind(cfg,"Profile","Inherit","Inherit, Realistic, Balanced or Unrestricted.").Value,mode);
-            if(id=="F4E_Phantom" && !Switch(cfg,"TryPhantom",false,"Experimental. The Phantom validates its loadout at spawn and may remove unapproved mounts."))
-            {Row(id,"-","aircraft filter","Phantom spawn validation. TryPhantom is disabled.");return null;}
-            bool arms=Switch(cfg,"Weapons",true,"Offer compatible mod weapons.") && (mod || stock);
-            bool ea=Switch(cfg,"Electronics",true,"Allow jammers and capacitors on powered aircraft.");
-            bool relax=Switch(cfg,"OverrideRestrictions",false,"Risk of clipping or rejected saves. Relax role and common-rack rules on mod aircraft only. Other plugins retain final say.") && mod;
-            bool automatic=Switch(cfg,"AutoFitRacks",false,"Evaluate larger real racks up to the configured ceilings in Balanced mode. Requires a passing fit check.") && profile==FitMode.Balanced;
-            bool trial=Switch(cfg,"TrialLargerRacks",false,"Experimental. Allow one step up in round count within mass limits. Test releases offline.");
-            if(profile==FitMode.Realistic){relax=false;trial=false;}
-            if(profile==FitMode.Unrestricted){relax=mod;trial=true;}
-            int outer=Math.Max(0,Math.Min(8,Config.Bind(cfg,"PylonMax",8,"Maximum rounds per new external weapon mount, 0-8.").Value));
-            int inner=Math.Max(0,Math.Min(50,Config.Bind(cfg,"BayMax",50,"Maximum rounds per new internal weapon mount, 0-50.").Value));
-            var blocked=Keys(Config.Bind(cfg,"Block","","Exact mount IDs or groupIndex:mount pairs to exclude. Comma-separated.").Value);
-            var approved=Keys(Config.Bind(cfg,"ApproveLarger","","Experimental groupIndex:mount pairs. Bypasses count evidence only. Respect ceilings.").Value);
-            if(profile==FitMode.Realistic){wider.Clear();limits.Clear();approved.Clear();}
-            if(!enabled){Row(id,"-","disabled","");return null;}
-            if(relax || trial || automatic || approved.Count!=0 || limits.Count!=0 || wider.Count!=0) Warn(id+" experimental loadouts: check bay doors, separation, saved choices and rearming before multiplayer. Third-party filters may refuse them.");
+            string id=d.jsonKey;
+            var settings=ReadAircraftSettings(id);
+            if(settings==null)return null;
             var ac=Plane(d);
             if(!ac || !ac.weaponManager || ac.weaponManager.hardpointSets==null)
             {Row(id,"-","no standard weapon manager","");return null;}
-            ea=ea && ac.GetPowerSupply();
-            var plan=new Plan{Mode=profile,Definition=d,Groups=ac.weaponManager.hardpointSets};
+            bool ea=settings.Electronics && ac.GetPowerSupply();
+            if(settings.Automatic && settings.Arms)Warn("AutoFitRacks enabled for Balanced aircraft. Test larger racks for door clearance, release and rearming.");
+            var electronics=ea ? new[]{outside,large,cap} : null;
+            var internalElectronics=ea ? new[]{inside,cap} : null;
+            var plan=new Plan{Mode=settings.Profile,Definition=d,Groups=ac.weaponManager.hardpointSets};
             for(int j=0;j<plan.Groups.Length;j++)
             {
                 var s=plan.Groups[j];string label=j+" "+(s==null?"":s.name);
@@ -131,46 +139,46 @@ namespace ULRML
                 string why=Classify(s,out bay,out kg);
                 string index=j.ToString(CultureInfo.InvariantCulture);
                 bool special=why==null && Rules.Extended(s.name,bay);
-                if(why==null && (skip.Contains(index) || (special && !extend))) why="disabled by config";
+                if(why==null && (settings.Skip.Contains(index) || (special && !settings.Extended))) why="disabled by config";
                 if(shared.Contains(s)) why="shared station object";
                 if(why==null && !(bay?bays:pylons)) why="disabled by config";
                 if(why!=null){Row(id,label,why,"");continue;}
                 var options=new List<WeaponMount>();
                 string prefix=index+":";
-                bool sameRole=special || profile==FitMode.Unrestricted || wider.Contains(index) || wider.Contains("*");
-                bool useLimit=limits.Contains(index) && Rules.Positive(s.massLimit);
+                bool sameRole=special || settings.Profile==FitMode.Unrestricted || settings.Wider.Contains(index) || settings.Wider.Contains("*");
+                bool useLimit=settings.Limits.Contains(index) && Rules.Positive(s.massLimit);
                 if(useLimit)plan.LimitGroups.Add(j);
-                Func<string,bool> deny=k=>blocked.Contains(k) || blocked.Contains(prefix+k);
+                var existing=new HashSet<string>(s.weaponOptions.Where(w=>w).Select(w=>w.jsonKey),StringComparer.Ordinal);
                 var baseline=Baseline(s,bay,sameRole);
                 var reasons=plan.Reasons[j]=new Dictionary<WeaponMount,string>();
-                var choices=new List<KeyValuePair<Store,string>>();
-                if(arms) foreach(var x in catalogue)
+                if(settings.Arms && baseline.Count!=0)
                 {
-                    var w=(WeaponMount)x.Handle;
-                    if(deny(x.Key) || HasMount(s,w)) continue;
-                    var match=Rules.Evaluate(x,baseline,bay,s.massLimit,bay?inner:outer,relax && !special,trial,
-                        approved.Contains(prefix+x.Key),sameRole,useLimit);
-                    if(match=="no anchor" || match=="limit") continue;
-                    if(match=="review" && automatic)match="auto fit";
-                    if(match=="review") {Row(id,label,"review only",prefix+x.Key+" x"+x.Count);continue;}
-                    choices.Add(new KeyValuePair<Store,string>(x,match));
+                    var choices=new List<RackChoice>();
+                    foreach(var rack in catalogue[bay])
+                    {
+                        if(existing.Contains(rack.Key) || Blocked(settings.Blocked,prefix,rack.Key))continue;
+                        bool permit=settings.Approved.Count>0 && settings.Approved.Contains(prefix+rack.Key);
+                        var match=Rules.Evaluate(rack,baseline,bay,s.massLimit,bay?settings.BayMax:settings.PylonMax,
+                            settings.Relax && !special,settings.Trial,permit,sameRole,useLimit);
+                        if(match=="no anchor" || match=="limit")continue;
+                        if(match=="review" && !settings.Automatic)
+                        {
+                            Row(id,label,"review only",prefix+rack.Key+" x"+rack.Count);
+                            continue;
+                        }
+                        choices.Add(new RackChoice{Rack=rack,Approved=permit,Reason=match=="review"?"auto fit":match});
+                    }
+                    foreach(var item in Ranked(choices))
+                    {
+                        var mount=(WeaponMount)item.Rack.Handle;
+                        options.Add(mount);
+                        reasons[mount]=item.Reason;
+                    }
                 }
-                // Preserve role variety and prioritise specifically approved larger racks.
-                var groups=choices.GroupBy(x=>x.Key.Kind).OrderBy(g=>g.Key,StringComparer.Ordinal)
-                    .Select(g=>new Queue<KeyValuePair<Store,string>>(g.OrderByDescending(x=>approved.Contains(prefix+x.Key.Key))
-                    .ThenByDescending(x=>x.Value=="match").ThenByDescending(x=>x.Key.Count))).ToList();
-                while(groups.Any(q=>q.Count>0))
-                foreach(var queue in groups)
+                if(ea && !special) foreach(var w in bay?internalElectronics:electronics)
                 {
-                    if(queue.Count==0) continue;
-                    var item=queue.Dequeue();var x=item.Key;
-                    options.Add((WeaponMount)x.Handle);
-                    reasons[(WeaponMount)x.Handle]=item.Value;
-                }
-                if(ea && !special) foreach(var w in bay?new[]{inside,cap}:new[]{outside,large,cap})
-                {
-                    if(!w || deny(w.jsonKey) || HasMount(s,w))continue;
-                    if(id=="UT_Skua" && w.jsonKey!=Cap && !relax)
+                    if(!w || existing.Contains(w.jsonKey) || Blocked(settings.Blocked,prefix,w.jsonKey))continue;
+                    if(id=="UT_Skua" && w.jsonKey!=Cap && !settings.Relax)
                     {Row(id,label,"Undertow filter",w.jsonKey);continue;}
                     if(!Fits(w,s,kg,respectMass))continue;
                     options.Add(w);

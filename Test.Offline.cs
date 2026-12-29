@@ -88,6 +88,9 @@ class Test
         Make("NewPlane",pylon,bay,limit);
         Make("OptOut",off);Make("Locked",locked);Make("Unlocked",unlocked);
         Make("Normal",normal);Make("Block",blocked);
+        var autoWing=Station("Pylon",anchor);
+        var autoBay=Station("Weapon bay",anchor);
+        Make("Automatic",autoWing,autoBay);
         var two=Bomb("FutureTwo",2,240);
         var four=Bomb("FutureFour",4,300);
         var six=Bomb("FutureSix",6,400);
@@ -127,6 +130,8 @@ class Test
         config["Aircraft.NewPlane/TrialLargerRacks"]=true;
         config["Aircraft.NewPlane/ApproveLarger"]="0:FutureSix,0:FutureEight,1:FutureInternal,0:TooMany";
         config["Aircraft.Block/Block"]="0:FutureTwo";
+        config["Aircraft.Block/AutoFitRacks"]=false;
+        config["Aircraft.Normal/AutoFitRacks"]=false;
         config["Aircraft.Unlocked/OverrideRestrictions"]=true;
         Call("Awake");
         foreach(var d in book.aircraft.Skip(1))Call("AddedUnit",book,d);
@@ -137,7 +142,10 @@ class Test
         Check(File.ReadAllText(Path.Combine(BepInEx.Paths.ConfigPath,"ULRML","Compatibility.tsv")).Contains("TooltipRisk\ttooltip risk"),"tooltip risk in report");
         Call("TraceHover",risk,new NullReferenceException());
         Call("TraceHover",risk,new NullReferenceException());
-        Check(normal.weaponOptions.SequenceEqual(new[]{anchor,two}),"future family discovered, strict count ceiling");
+        Check(normal.weaponOptions.SequenceEqual(new[]{anchor,two}),"manual AutoFitRacks opt-out keeps strict count ceiling");
+        Check(autoWing.weaponOptions.Contains(eight) && !autoWing.weaponOptions.Contains(many),"default rack selection observes eight-round pylon ceiling");
+        Check(autoBay.weaponOptions.SequenceEqual(new[]{anchor,fifty}),"default rack selection supports existing 50-round bay");
+        Check(!autoWing.weaponOptions.Contains(fifty) && !autoBay.weaponOptions.Contains(eight),"internal and external donor lists separated");
         Check(pylon.weaponOptions.Contains(four) && pylon.weaponOptions.Contains(six) && pylon.weaponOptions.Contains(eight),"4 trial, 6 and 8 exact approvals");
         Check(pylon.weaponOptions.Count==5 && !pylon.weaponOptions.Contains(fifty),"external excludes over-limit, nuclear, disabled, invalid and internal mounts");
         Check(bay.weaponOptions.SequenceEqual(new[]{anchor,fifty}),"registered 50 round internal mount only");
@@ -194,7 +202,7 @@ class Test
         c["Aircraft.Test/SkipGroups"]="6";
         c["Aircraft.Test/SameRoleGroups"]="7";
         c["Aircraft.Off/ExtendedStations"]=false;
-        c["Aircraft.Auto/AutoFitRacks"]=true;
+        c["Aircraft.Test/AutoFitRacks"]=false;
         c["Aircraft.Strict/Profile"]="Realistic";
         c["Aircraft.Strict/AutoFitRacks"]=true;
         c["Aircraft.Strict/ApproveLarger"]="0:AAM_Internal_Pair";
@@ -230,7 +238,7 @@ class Test
         Call("Refresh",true);
         Check(bay.weaponOptions.SequenceEqual(new[]{air,light}),"heater accepts one same-role internal rack within reference mass and count");
         Check(phantom.weaponOptions.Count==1,"Phantom spawn filter respected by default");
-        Check(automatic.weaponOptions.Contains(multi) && !automatic.weaponOptions.Contains(heavier),"auto-fit keeps weight limit");
+        Check(automatic.weaponOptions.Contains(multi) && !automatic.weaponOptions.Contains(heavier),"auto-fit on by default and keeps weight limit");
         Check(!conservative.weaponOptions.Contains(multi),"realistic rejects count overrides");
         Check(edge.weaponOptions.SequenceEqual(new[]{tip,outside}),"wingtip references stay local and external");
         Check(rail.weaponOptions.SequenceEqual(new[]{rocket,rockets}),"rocket rail keeps role");
@@ -349,12 +357,69 @@ class Test
         Check(caught && data.Find("id",p.Name)!=null,"stale snapshot blocked, memory preserved");
         loaded.Commit(fresh,null);
         Check(!new PresetBook(file).For("id","A").Any(),"delete a local preset");
+        Check(new PresetBook(file+".bak").Find("id",fresh.Name).SameLoad(fresh),"delete preserves last saved loadout in backup");
+        var gate=new PresetConfirmation();
+        Check(!gate.Request(p,"delete",1) && gate.Target==p,"first delete click only arms that row");
+        Check(!gate.Request(fresh,"delete",2) && !gate.Request(fresh,"replace",3),"different row or action cannot confirm");
+        Check(!gate.Request(p,"delete",4) && gate.Expired(10) && !gate.Request(p,"delete",10),"delete expires after five seconds");
+        Check(gate.Request(p,"delete",12) && gate.Target==null,"second click confirms once");
+        gate.Request(p,"delete",13);gate.Clear();
+        Check(!gate.Request(p,"delete",14),"cleared confirmation cannot delete");
+        var imports=new PresetBook(file);
+        imports.Import(lines,"Legacy");
+        imports.Import(lines.Select(s=>s.Replace("p=2","q")),"Spiny");
+        var original=imports.For("id","A").First();
+        var other=imports.For("id","A").Last();
+        var beforeHide=File.ReadAllText(file);
+        imports.SetHidden(other,true);
+        Check(!imports.IsHidden(original) && imports.IsHidden(other),"only selected same-name import is hidden");
+        var reopen=new PresetBook(file);
+        reopen.Import(lines.Select(s=>s.Replace("p=2","q")),"Spiny");
+        var again=reopen.For("id","A").Single();
+        Check(reopen.IsHidden(again),"hidden import persists on reload");
+        reopen.SetHidden(again,false);
+        Check(!reopen.IsHidden(again) && File.ReadAllText(file)==beforeHide,"restore leaves local saves untouched");
+        caught=false;
+        try{imports.SetHidden(original,true);}catch(IOException){caught=true;}
+        Check(caught && !imports.IsHidden(original),"stale hide operation cannot overwrite newer changes");
+        caught=false;
+        try{reopen.SetHidden(fresh,true);}catch(InvalidOperationException){caught=true;}
+        Check(caught,"local presets cannot be mistaken for imports");
+        File.Delete(file+".hidden");File.Delete(file+".hidden.bak");
         File.Delete(file);File.Delete(file+".bak");
+    }
+    static void RackTests()
+    {
+        string header="## Settings file was created by plugin Universally Less Restrictive Modded Loadouts v";
+        string file="\n[Aircraft.NewPlane]\nAutoFitRacks = false\n[Aircraft.Other]\nAutoFitRacks=false\n[Other]\nAutoFitRacks=false";
+        var saved=Plugin.OldRackSections(new StringReader(header+"0.4.6"+file));
+        Check(saved.SequenceEqual(new[]{"Aircraft.NewPlane","Aircraft.Other"}),"upgrade covers existing aircraft and ignores other sections");
+        Check(!Plugin.OldRackSections(new StringReader(header+"0.4.6"+file+"\n[Aircraft.Yes]\nAutoFitRacks=true")).Any(),"custom per-aircraft settings survive upgrade");
+        Check(!Plugin.OldRackSections(new StringReader(header+Plugin.Release+file)).Any(),"later opt-outs survive restart");
+        Check(!Plugin.OldRackSections(new StringReader(file)).Any(),"unknown configs left intact");
+        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,Guid.NewGuid().ToString("N")+".cfg");
+        var test=new Plugin();
+        test.Config.ConfigFilePath=path;
+        test.Config.Settings["Aircraft.NewPlane/AutoFitRacks"]=false;
+        File.WriteAllText(path,header+"0.4.6"+file);
+        var migrate=typeof(Plugin).GetMethod("UpgradeRackDefaults",BindingFlags.Instance|BindingFlags.NonPublic);
+        migrate.Invoke(test,null);
+        Check((bool)test.Config.Settings["Aircraft.NewPlane/AutoFitRacks"] && (bool)test.Config.Settings["Aircraft.Other/AutoFitRacks"],"old false values migrated through config bindings");
+        Check(File.ReadAllText(path+".pre-0.4.7.bak")==header+"0.4.6"+file,"original config backed up");
+        File.Delete(path);File.Delete(path+".pre-0.4.7.bak");
+        var choices=new List<Plugin.RackChoice>();
+        Action<string,string,int,bool,string> add=(key,kind,count,permit,reason)=>choices.Add(
+            new Plugin.RackChoice{Rack=new ULRML.Store{Key=key,Kind=kind,Count=count},Approved=permit,Reason=reason});
+        add("B","bomb",8,false,"auto fit");add("A","air",1,true,"approved trial");
+        add("C","bomb",2,false,"match");add("D","air",4,false,"match");
+        add("E","bomb",8,false,"auto fit");add("F","air",1,false,"match");
+        Check(Plugin.Ranked(choices).Select(x=>x.Rack.Key).SequenceEqual(new[]{"A","C","D","B","F","E"}),"role variety, explicit approvals, exact matches and stable ties");
     }
     static void Main(string[] args)
     {
         PickerTests();
         PresetTests();
+        RackTests();
         BepInEx.Paths.ConfigPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-results");
         book=Encyclopedia.i=new Encyclopedia();
         FakeSession.Host();var basic=Store("AAM1",200,false); basic.info.missile=true;

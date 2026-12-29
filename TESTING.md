@@ -1,10 +1,24 @@
-# ULRML 0.4.5 verification
+# ULRML 0.4.7 verification
 
 ## Offline
 
-Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. The preview fixture runs the production preset transaction against simulated selectors, including a failed refuel after the model update. These tests do not instantiate Unity or a live network.
+Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. The preview fixture runs the production preset transaction against simulated selectors, including missing imported stores, stale approvals, chat focus state and a failed refuel after the model update. These tests do not instantiate Unity or a live network.
+
+## Upgrade checks
+
+- [ ] Start with a copy of a 0.4.6 config where every AutoFitRacks entry is false. Check that the backup matches the original and that the upgraded entries are true.
+- [ ] Disable AutoFitRacks on one aircraft and restart twice. Verify that the opt-out survives. Test a Realistic profile and confirm it still rejects larger racks.
+- [ ] On a new Balanced aircraft compare the report with the displayed options. Confirm the mass limit, option cap and 8 external / 50 internal ceilings remain in force.
+- [ ] Compare mirrored and split station lists after switching aircraft and returning to the hangar. Confirm no stale entries remain after disconnect.
 
 ## Hangar checks in game
+
+- [ ] Create two spare presets. Press Delete, wait six seconds, and check that the button returns to Delete without removing anything. Arm one row and then another. Confirm only the second row, restart and verify the first remains and the equipped loadout did not change.
+- [ ] Hide one imported preset. Open Hidden, then Restore. Check that same-name rows from other sources and the original config files are unchanged.
+
+- [ ] With NO_ChatUI enabled, type "Test Tango T" in Name / filter. Check both tap and hold on the chat key. Neither should open chat or toggle a panel. Click outside and verify that the regular chat shortcut works again. Repeat with stock chat.
+- [ ] Inspect the caret when empty and when typing a long name at different UI scales. Check selection, scrolling to the end, and clicking back into the middle.
+- [ ] Select an imported preset whose fourth weapon is unavailable. Verify the prompt leaves every station unchanged. Use **Keep current** and verify the fourth station stays equipped, the other stations follow the preset and Undo restores the original choices. Changing selection or typing a filter should cancel the prompt.
 
 - [ ] Back up the legacy configs. With standalone Loadout Presets disabled, verify both sources appear only for the matching aircraft. Check that neither original config changes.
 - [ ] At 1080p and your normal UI scale, try dragging, collapsing, wheel scrolling and typing. Check that filter typing does not activate hangar shortcuts. Open and close Cargo Manager Plus.
@@ -14,12 +28,12 @@ Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses t
 
 ## Private flight before multiplayer
 
-- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.5 and patch errors.
+- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.7 and patch errors.
 - [ ] Wait for the first scan. Check Compatibility.tsv for expected rejections and Session.txt for the active count. Restart with identical packs and compare cached pair counts and plan ID.
 - [ ] Confirm normal aircraft selection, no custom planner, correct native dropdown selection, hide / restore, quantity hints and recovery after hovering over Undertow DCB200 or DCB500.
 - [ ] Try a heater bay, a tip rail and a conventional internal bay. Cycle gear, flaps and doors. Fire every store, check for residual models, then rearm and reload a disposable preset.
 - [ ] Check a crowded adjacent pylon before and after removing a conflicting rack. Check mirrored and split stations. Confirm original options and blocked groups are preserved.
-- [ ] Try AutoFitRacks on one aircraft. Compare approved counts with the physical racks and confirm that Realistic and Balanced still reject overlaps.
+- [ ] Try the default AutoFitRacks setting on one aircraft. Compare approved counts with the physical racks and confirm that Realistic and Balanced still reject overlaps.
 - [ ] Check the Phantom is skipped by default. Confirm the missing Primrose pack is reported without stopping the rest of the scan.
 - [ ] Compare AI off and on in a graphical host session. Keep Unrestricted aircraft out of AI trials.
 - [ ] Test two matching Steam friends, then a mismatched plan. Check withdrawal on disconnect and restoration of original options.

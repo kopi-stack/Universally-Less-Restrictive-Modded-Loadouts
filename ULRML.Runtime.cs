@@ -52,6 +52,11 @@ namespace ULRML
                 }
                 catch(Exception ex){Warn("Hangar integration unavailable: "+ex.Message);}
             }
+            if(presets)
+            {
+                try {Hook(typeof(MessageUI),"LateUpdate","BeginChatPoll",null,"EndChatPoll");}
+                catch(Exception ex){Warn("Preset chat focus protection unavailable: "+ex.Message);}
+            }
             if(Switch("NativeMenu","SafeTooltips",true,"Use text for incomplete projectile tooltips."))
                 Hook(typeof(AircraftSelectionMenu),"DisplayInfo","SafeDisplay","Description",null);
             if(strictNetwork)Logger.LogWarning("Matching peer check enabled. Enabled hosts require matching plans before joining.");
