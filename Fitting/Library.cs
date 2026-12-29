@@ -1,0 +1,197 @@
+// Adapted from Echocean20/MoreLoadouts v1.6.0 (MIT). See Fitting/LICENSE.
+// ULRML owns all edits. This layer only measures proposed pairs and indexes active lists.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace ULRML.Fit
+{
+    internal class Entry
+    {
+        internal string craftKey,slotName;
+        internal int index;
+        internal bool warnOnly;
+        internal List<WeaponMount> list,original;
+        internal HashSet<WeaponMount> addedSet;
+    }
+    internal static class Library
+    {
+        static readonly List<Entry> Entries=new List<Entry>();
+        internal static bool Offered {get;private set;}
+        static List<Slot> Slots=new List<Slot>();
+        internal static List<Store> Stores=new List<Store>();
+        static readonly Dictionary<(HardpointSet,WeaponMount),string> results=new Dictionary<(HardpointSet,WeaponMount),string>();
+        internal static string Result(HardpointSet set,WeaponMount mount) =>
+            results.TryGetValue((set,mount),out var r) ? r : "unverified geometry";
+        internal static void Track(bool enabled,IEnumerable<Plugin.Plan> plans)
+        {
+            Offered=false;
+            Entries.Clear();Neighbours.Reset();
+            if(!enabled)return;
+            foreach(var p in plans)
+            foreach(var pair in p.Added)
+            {
+                var s=p.Groups[pair.Key];
+                Entries.Add(new Entry{craftKey=p.Definition.jsonKey,index=pair.Key,slotName=s.name,warnOnly=p.Mode==FitMode.Unrestricted,
+                    list=s.weaponOptions,original=s.weaponOptions.Except(pair.Value).ToList(),addedSet=new HashSet<WeaponMount>(pair.Value)});
+            }
+            Offered=true;
+        }
+        internal static void Reset()
+        {
+            Offered=false;Entries.Clear();results.Clear();Stores.Clear();Slots.Clear();
+            MeshReader.Forget();
+        }
+
+        internal static IEnumerator Work(Dictionary<string,Plugin.Plan> plans)
+        {
+            Reset();
+            var frame=Stopwatch.StartNew();
+            foreach(var mount in Encyclopedia.i.weaponMounts.Where(w=>w && w.prefab && !String.IsNullOrEmpty(w.jsonKey)).Distinct().ToArray())
+            {
+                try {Stores.Add(Fitting.Measure(mount));}
+                catch(Exception ex){Plugin.Log.LogWarning("Skipping mesh "+mount.jsonKey+" / "+ex.Message);}
+                if(frame.ElapsedMilliseconds>6){yield return null;frame.Restart();}
+            }
+            var byMount=Stores.ToDictionary(s=>s.mount);
+            Slots=Fitting.Slots(Encyclopedia.i.aircraft,Stores);
+            Saved.Load();
+            yield return null;
+            int cached=0,checkedPairs=0;
+            var shapes=new Dictionary<Store,Shape>();
+            var boundsWarnings=new Dictionary<(HardpointSet,WeaponMount),string>();
+            frame.Restart();
+            foreach(var craft in Slots.GroupBy(s=>s.craftKey))
+            {
+                if(frame.ElapsedMilliseconds>6){yield return null;frame.Restart();}
+                if(!plans.TryGetValue(craft.Key,out var p))continue;
+                var own=craft.ToList();
+                var pending=new Dictionary<Slot,List<Store>>();
+                foreach(var slot in own)
+                {
+                    if(!p.Added.TryGetValue(slot.index,out var additions) || p.Groups[slot.index]!=slot.set)continue;
+                    var guide=slot.usual;
+                    if(guide.Count==0)continue;
+                    foreach(var w in additions)
+                    {
+                        if(!byMount.TryGetValue(w,out Store s) || s.parts.Count==0)continue;
+                        string why=Fitting.Size(s,guide);
+                        if(s.launch.Any(d=>!guide.Any(g=>g.launch.Contains(d))))why="launch direction";
+                        if(p.Mode==FitMode.Realistic && !Plugin.Equipment(w))
+                            why=why ?? (!Fitting.CanJudge(slot) ? "insufficient examples" : Fitting.Reject(s,slot,guide,own));
+                        if(why!=null)
+                        {
+                            if(p.Mode!=FitMode.Unrestricted){results[(slot.set,w)]=why;continue;}
+                            boundsWarnings[(slot.set,w)]="warning "+why;
+                        }
+                        bool? known=Saved.Get(slot,s);
+                        if(known.HasValue)
+                        {
+                            cached++;
+                            results[(slot.set,w)]=known.Value ? (why==null ? null : "warning "+why) : "warning cached interference";
+                        }
+                        else if(MeshReader.Possible)
+                        {
+                            if(!pending.ContainsKey(slot))pending[slot]=new List<Store>();
+                            pending[slot].Add(s);
+                        }
+                        else results[(slot.set,w)]="cache miss without graphics device";
+                    }
+                }
+                if(pending.Count==0)continue;
+                Plugin.Progress(craft.Key);
+                foreach(var store in pending.SelectMany(q=>q.Value.Concat(q.Key.usual)).Distinct())
+                {
+                    if(!shapes.ContainsKey(store))
+                    {
+                        try {shapes[store]=ClipCheck.ReadShape(store);}
+                        catch(Exception ex){Plugin.Log.LogWarning("Unreadable shape "+store.key+" / "+ex.Message);}
+                    }
+                    if(frame.ElapsedMilliseconds>6){yield return null;frame.Restart();}
+                }
+                var jobs=new List<(Slot slot,ClipCheck check,List<Store> guide,List<Store> candidates)>();
+                bool Valid(Store s)=>shapes.TryGetValue(s,out var sh) && sh.triangles.Length>=3;
+                try
+                {
+                    var model=ClipCheck.ReadCraft(own[0].craft);
+                    if(!model.parts.Any(part=>part.triangles.Length>=3))throw new InvalidOperationException("No aircraft triangles");
+                    foreach(var q in pending)
+                    {
+                        foreach(var s in q.Value.Where(s=>!Valid(s)))results[(q.Key.set,s.mount)]="unreadable mesh";
+                        var guide=q.Key.usual.Where(Valid).ToList();
+                        var candidates=q.Value.Where(Valid).ToList();
+                        if(guide.Count>0 && candidates.Count>0)
+                            jobs.Add((q.Key,new ClipCheck(q.Key,model,shapes),guide,candidates));
+                    }
+                }
+                catch(Exception ex){Plugin.Log.LogWarning(craft.Key+" skipped / "+ex.Message);jobs.Clear();}
+                if(jobs.Count==0)continue;
+                yield return null;
+                var answer=new string[jobs.Count][];
+                var parallel=new ParallelOptions{MaxDegreeOfParallelism=Math.Max(1,Math.Min(6,Environment.ProcessorCount/2))};
+                // Mesh reads, transforms, cache I/O and Unity object comparisons stay on the main thread.
+                var task=Task.Run(()=>Parallel.For(0,jobs.Count,parallel,i=>{
+                    var job=jobs[i];
+                    job.check.Prepare(job.candidates.Concat(job.guide));
+                    answer[i]=job.candidates.Select(s=>job.check.Reject(s,job.guide)).ToArray();
+                }));
+                while(!task.IsCompleted)yield return null;
+                if(task.IsFaulted){Plugin.Log.LogWarning(craft.Key+" / "+task.Exception.GetBaseException().Message);continue;}
+                for(int i=0;i<jobs.Count;i++)
+                for(int j=0;j<answer[i].Length;j++)
+                {
+                    var slot=jobs[i].slot;var store=jobs[i].candidates[j];string why=answer[i][j];
+                    Saved.Set(slot,store,why==null);checkedPairs++;
+                    var key=(slot.set,store.mount);
+                    boundsWarnings.TryGetValue(key,out var warning);
+                    results[key]=why==null ? warning : "warning "+why;
+                }
+                MeshReader.Forget();
+                frame.Restart();
+            }
+            if(checkedPairs>0)Saved.Save();
+            MeshReader.Forget();
+            Plugin.Log.LogInfo($"Fitting complete. {checkedPairs} pairs measured, {cached} reused from cache.");
+        }
+        internal static Entry Find(HardpointSet set)
+        {
+            List<WeaponMount> list = set?.weaponOptions;
+            if (!Offered || list == null)
+                return null;
+            foreach (Entry entry in Entries)
+                if (ReferenceEquals(entry.list, list))
+                    return entry;
+            // Another aircraft can have the same list from the start that this mod made for one.
+            if(set.hardpoints==null)return null;
+            Transform place = set.hardpoints.Where(h=>h!=null).Select(h => h.transform).FirstOrDefault(t => t != null);
+            Aircraft aircraft = place == null ? null : place.GetComponentInParent<Aircraft>(true);
+            string craft = aircraft == null || aircraft.definition == null ? null : aircraft.definition.jsonKey;
+            Entry best = null;
+            int length = 0;
+            foreach (Entry entry in Entries.Where(e => craft == null || e.craftKey == craft))
+                // Left and right, or front and rear, often have the same.
+                if ((entry.list.Count > length || entry.list.Count == length && entry.slotName == set.name) && StartsWith(list, entry.list))
+                {
+                    best = entry;
+                    length = entry.list.Count;
+                }
+            // It may also be one of this aircraft's that nothing was added to.
+            return Slots.Any(s => s.craftKey == craft && s.set.weaponOptions!=null && s.set.weaponOptions.Count >= length && StartsWith(list, s.set.weaponOptions)
+                && !Entries.Any(e => ReferenceEquals(e.list, s.set.weaponOptions))) ? null : best;
+        }
+
+        private static bool StartsWith(List<WeaponMount> list, List<WeaponMount> start)
+        {
+            if (list.Count < start.Count)
+                return false;
+            for (int i = 0; i < start.Count; i++)
+                if (!ReferenceEquals(list[i], start[i]))
+                    return false;
+            return true;
+        }
+    }
+}

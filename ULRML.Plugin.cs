@@ -8,12 +8,13 @@ using HarmonyLib;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Universally Less Restrictive Modded Loadouts")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 
 namespace ULRML
 {
-    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.3.0")]
+    [BepInPlugin(Id,"Universally Less Restrictive Modded Loadouts","0.4.0")]
+    [BepInIncompatibility("MoreLoadouts")]
     [BepInIncompatibility("local.universalea.loadouts")]
     [BepInIncompatibility("local.mwcma.compatibility")]
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
@@ -32,7 +33,6 @@ namespace ULRML
         bool captured,dirty,hostOptIn,stock,legacy,liveEdits;
         int capOptions;
         HashSet<string> omitStores,extraPlanes,extraStores;
-        float late;
         Harmony patches;
         bool audit, bays, pylons, caps, full, respectMass, ready;
         HashSet<string> exclude;
@@ -51,16 +51,27 @@ namespace ULRML
             internal HardpointSet Station;
             internal List<WeaponMount> Before,After,Added;
         }
-        sealed class Plan
+        internal sealed class Plan
         {
+            internal FitMode Mode;
+            internal Dictionary<int,string> Notes=new Dictionary<int,string>();
+            internal Dictionary<int,Dictionary<WeaponMount,string>> Reasons=new Dictionary<int,Dictionary<WeaponMount,string>>();
             internal AircraftDefinition Definition;
             internal HardpointSet[] Groups;
             internal Dictionary<int,List<WeaponMount>> Added=new Dictionary<int,List<WeaponMount>>();
             internal HashSet<int> LimitGroups=new HashSet<int>();
         }
 
-        partial void InitHangar();
-        partial void CloseHangar();
+        FitMode mode;
+        bool allowStock,strictNetwork,allowAI;
+        System.Collections.IEnumerator fitting;
+        int candidateCount,definitionCount;
+        float settleAgain;
+        partial void ConfigureRuntime();
+        partial void StartRuntime();
+        partial void StopRuntime();
+        partial void BeginChecks();
+        partial void TrackLists(bool enabled);
         void Awake()
         {
             if (!Config.Bind("General","Enabled",true,"Enable at startup.").Value) return;
@@ -79,6 +90,11 @@ namespace ULRML
             omitStores=Keys(Config.Bind("Filters","ExcludeMounts","","Comma-separated exact IDs. Blocks additions only.").Value);
             extraPlanes=Keys(Config.Bind("Filters","AdditionalModAircraft","","Exact IDs for early-loading variants.").Value);
             extraStores=Keys(Config.Bind("Filters","AdditionalModMounts","","Exact IDs for early-loading weapons.").Value);
+            mode=Policy.Mode(Config.Bind("Matching","Profile","Balanced","Realistic, Balanced or Unrestricted. The last reports clipping without excluding the candidate.").Value,FitMode.Balanced);
+            allowStock=Switch("Matching","IncludeStockRacks",false,"Also consider stock weapon racks as donors. StockWeapons separately controls stock recipients.");
+            strictNetwork=Switch("Session","RequireMatchingPeers",false,"Experimental. Opt in on server and clients. Requires matching ULRML plans. Incompatible clients cannot join enabled hosts.");
+            allowAI=Switch("Matching","AllowAI",false,"Let AI use compatible additions. Disabled in Unrestricted mode.");
+            ConfigureRuntime();
             patches=new Harmony(Id);
             try
             {
@@ -96,12 +112,12 @@ namespace ULRML
                 }
                 start=Time.unscaledTime;
                 active=this;
-                if(!audit) InitHangar();
-                Logger.LogInfo("ULRML 0.3.0 waiting for Blueprinter. AuditOnly="+audit);
+                if(!audit) StartRuntime();
+                Logger.LogInfo("ULRML 0.4.0 waiting for Blueprinter. AuditOnly="+audit);
             }
             catch(Exception e)
             {
-                patches.UnpatchSelf();
+                active=null; patches.UnpatchSelf();
                 Logger.LogError("ULRML disabled. Hook unavailable: "+e);
             }
         }
@@ -220,12 +236,32 @@ namespace ULRML
         {
             if(active!=this || quitting) return;
             if(liveEdits && !SamePeer()) { DisablePlan(); Status("Waiting for a connected player."); }
+            if(fitting!=null)
+            {
+                try
+                {
+                    if(!fitting.MoveNext())
+                    {
+                        fitting=null;
+                        if(Time.unscaledTime>=settleAgain)settleAgain=0;
+                        if(dirty || !book || book!=Encyclopedia.i || book.weaponMounts.Count!=weapons || book.aircraft.Count!=aircraft || book.IndexLookup.Count!=indices){dirty=true;return;}
+                        FinishPlan(); SyncPlan();
+                    }
+                }
+                catch(Exception e)
+                {
+                    fitting=null; DisablePlan();plans.Clear();signature=null;
+                    Status("Fit checks failed. Restart after reviewing LogOutput.log.");Logger.LogError(e);
+                }
+                return;
+            }
             if(Time.unscaledTime<next) return;
             next=Time.unscaledTime+2f;
             try { Refresh(false); } catch(Exception e) { Warn("Catalogue check failed: "+e.Message); }
         }
         void Refresh(bool immediate)
         {
+            if(fitting!=null)return;
             if(Blueprinter.Api.CurrentState!=Blueprinter.Api.State.Ready)
             {
                 DisablePlan();ready=false;
@@ -235,8 +271,13 @@ namespace ULRML
             var enc=Encyclopedia.i;
             if(!enc || enc.aircraft==null || enc.weaponMounts==null || enc.IndexLookup==null ||
                 Encyclopedia.WeaponLookup==null || enc.aircraft.Count==0) {DisablePlan();ready=false;Status("Waiting for the game catalogue.");return;}
-            if(!ready) late=Time.unscaledTime+15;
-            if(late>0 && Time.unscaledTime>=late){late=0;dirty=true;}
+            // Catch other plugins that add mounts to existing lists without registering new definitions.
+            if(!ready)settleAgain=Time.unscaledTime+15f;
+            if(settleAgain>0 && Time.unscaledTime>=settleAgain)
+            {
+                settleAgain=0;
+                if(!liveEdits && !everActive)dirty=true;
+            }
             if(dirty || !ready || enc!=book || enc.aircraft.Count!=aircraft || enc.weaponMounts.Count!=weapons ||
                 enc.IndexLookup.Count!=indices)
             {
@@ -246,7 +287,7 @@ namespace ULRML
             if(!pending){SyncPlan();return;}
             if(!immediate && Time.unscaledTime<settle) return;
             pending=false;
-            try { Scan(); SyncPlan(); } catch { DisablePlan();plans.Clear();signature=null;ready=false;Status("Scan failed. See LogOutput.log.");throw; }
+            try { Scan(); if(fitting==null)SyncPlan(); } catch { DisablePlan();plans.Clear();signature=null;ready=false;Status("Scan failed. See LogOutput.log.");throw; }
         }
         WeaponMount Find(string key,bool enabled)
         {
@@ -275,7 +316,7 @@ namespace ULRML
         }
         static bool Finite(float f){return !float.IsNaN(f) && !float.IsInfinity(f);}
         static bool Has(string s,params string[] tokens){return tokens.Any(v=>s.Contains(v));}
-        static bool Equipment(WeaponMount w)
+        internal static bool Equipment(WeaponMount w)
         {
             return w && (w.jsonKey==Cap || w.jsonKey==Internal || w.jsonKey==External || w.jsonKey==Full);
         }
@@ -338,7 +379,7 @@ namespace ULRML
             rows.Add("Aircraft\tGroup\tStatus\tDetails");
             WeaponMount cap=Find(Cap,caps),inside=Find(Internal,bays),outside=Find(External,pylons),
                 large=Find(Full,pylons && full);
-            int count=0,changed=0,total=0;
+            int count=0;
             var list=book.aircraft.Where(d=>d && !String.IsNullOrEmpty(d.jsonKey)).Distinct()
                 .OrderBy(d=>d.jsonKey,StringComparer.Ordinal).ToList();
             var duplicate=new HashSet<string>(list.GroupBy(d=>d.jsonKey).Where(g=>g.Count()>1).Select(g=>g.Key));
@@ -367,19 +408,27 @@ namespace ULRML
                         var plan=Build(d,shared,catalogue,inside,outside,large,cap);
                         if(plan==null) continue;
                         count++;
-                        if(plan.Added.Count==0)continue;
-                        plans.Add(d.jsonKey,plan);changed++;
-                        total+=plan.Added.Values.Sum(v=>v.Count);
+                        if(plan.Notes.Count==0)continue;
+                        plans.Add(d.jsonKey,plan);
                     }
                     catch(Exception e){Row(d.jsonKey,"-","error",e.Message);Warn(d.jsonKey+" skipped: "+e.Message);}
                 }
                 Config.Save();
             }
             finally {Config.SaveOnConfigSet=auto;}
+            definitionCount=list.Count;candidateCount=count;
+            proposed=0;BeginChecks();
+            if(fitting==null) FinishPlan();
+            else Status("Checking physical fit. Original choices remain available.");
+        }
+        void FinishPlan()
+        {
+            FinaliseGroups();
+            int total=plans.Values.Sum(p=>p.Added.Values.Sum(v=>v.Count));
             proposed=total;
             signature=Fingerprint();
             string summary=String.Format("ULRML: {0} definitions, {1} candidates, {2} aircraft with {3} {4} options.",
-                list.Count,count,changed,total,"proposed");
+                definitionCount,candidateCount,plans.Count,total,"proposed");
             if(signature!=lastScan) Logger.LogInfo(summary);
             lastScan=signature;
             Row("#summary","-",audit?"audit":"plan",summary+" "+signature);
@@ -442,7 +491,7 @@ namespace ULRML
                 var ac=___aircraft ? ___aircraft : __instance.GetComponentInParent<Aircraft>();
                 var source=active.Resolve(ac);
                 if(ai==null)ai=new Stack<Plan>();
-                ai.Push(source==null?null:new Plan{Definition=source.Definition,Groups=__instance.hardpointSets,Added=source.Added});
+                ai.Push(source==null?null:new Plan{Definition=source.Definition,Groups=__instance.hardpointSets,Added=source.Added,Mode=source.Mode});
                 __state=true;
             }
             catch(Exception e){active.Warn("AI scope skipped: "+e.Message);}
@@ -454,7 +503,7 @@ namespace ULRML
             if(plan==null || plan.Groups==null) return;
             int i=Array.IndexOf(plan.Groups,__1);
             List<WeaponMount> added;
-            if(i>=0 && plan.Added.TryGetValue(i,out added)) __5.RemoveAll(w=>w && added.Contains(w));
+            if(i>=0 && plan.Added.TryGetValue(i,out added) && !Policy.AI(active.allowAI,plan.Mode)) __5.RemoveAll(w=>w && added.Contains(w));
         }
         static void EndAI(bool __state)
         { if(__state && ai!=null && ai.Count>0)ai.Pop(); }
@@ -478,7 +527,7 @@ namespace ULRML
         }
         void OnDestroy()
         {
-            CloseHangar();
+            fitting=null;if(active==this)StopRuntime();
             if(active==this)active=null;
             if(patches!=null)patches.UnpatchSelf();
             DisablePlan();plans.Clear();

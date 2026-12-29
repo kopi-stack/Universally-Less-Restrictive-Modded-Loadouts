@@ -45,11 +45,11 @@ namespace ULRML
             using(var writer=new BinaryWriter(stream))
             using(var hash=SHA256.Create())
             {
-                writer.Write("ULRML-0.3.0");
-                writer.Write(plans.Count);
+                writer.Write("ULRML-0.4.0");
+                writer.Write(strictNetwork);writer.Write(plans.Count);
                 foreach(var pair in plans.OrderBy(x=>x.Key,StringComparer.Ordinal))
                 {
-                    writer.Write(pair.Key);
+                    writer.Write(pair.Key);writer.Write((int)pair.Value.Mode);
                     writer.Write(pair.Value.Added.Count);
                     foreach(var slot in pair.Value.Added.OrderBy(x=>x.Key))
                     {
@@ -91,9 +91,18 @@ namespace ULRML
             advertised=false;renewAt=0;
         }
 
+        static bool Dedicated(NuclearOption.Networking.NetworkManagerNuclearOption net)
+        {
+#if OFFLINE
+            return net && net.Server && net.Server.Active && !net.Client;
+#else
+            return UnityEngine.Application.isBatchMode && net && net.Server && net.Server.Active && (!net.Client || !net.Client.IsConnected);
+#endif
+        }
         bool SamePeer()
         {
             var net=NetworkManagerNuclearOption.i;
+            if(Dedicated(net))return strictNetwork && hostOptIn && object.ReferenceEquals(session,net.Server);
             return net && net.Client && net.Client.IsConnected && net.Client.Player!=null &&
                 net.Client.Player.IsAuthenticated && object.ReferenceEquals(session,net.Client.Player);
         }
@@ -104,6 +113,7 @@ namespace ULRML
                 var net=NetworkManagerNuclearOption.i;
                 if(quitting || audit) return Deny(quitting?"Stopping.":"AuditOnly is enabled.");
                 if(signature==null) return Deny("Waiting for a successful scan.");
+                if(Dedicated(net))return (hostOptIn && strictNetwork) || Deny("Dedicated hosting requires EnableWhenHosting and RequireMatchingPeers.");
                 if(!net || !net.Client || !net.Client.IsConnected ||
                    net.Client.Player==null || !net.Client.Player.IsAuthenticated)
                     return Deny("Waiting for a connected player.");
@@ -112,9 +122,12 @@ namespace ULRML
                 if(net.Server && net.Server.Active && net.Client.IsHost)
                 {
                     if(!hostOptIn)return Deny("Local host disabled. Set [Session] EnableWhenHosting = true in ulrml.loadouts.cfg and restart for solo or hosting.");
-                    Advertise();
+                    if(!strictNetwork)Advertise();
                     return true;
                 }
+#if !OFFLINE
+                if(strictNetwork)return Fit.Multiplayer.Matched(signature) || Deny("Waiting for matching ULRML server.");
+#endif
                 if(net.Client.IsHost || advertised || !SteamManager.ClientInitialized) return Deny("Waiting for Steam or a local host.");
                 var socket=peer.ConnectionHandle as SteamConnection;
                 if(socket==null || socket.Disconnected || !socket.SteamID.IsValid() ||
@@ -140,6 +153,7 @@ namespace ULRML
         void DisablePlan()
         {
             if(liveEdits) Logger.LogInfo("Restoring original loadout choices.");
+            if(liveEdits)TrackLists(false);
             liveEdits=false;session=null;
             Restore(); Withdraw();
         }
@@ -154,7 +168,8 @@ namespace ULRML
             if(liveEdits) return;
             try
             {
-                session=NetworkManagerNuclearOption.i.Client.Player;
+                var net=NetworkManagerNuclearOption.i;
+                session=Dedicated(net)?(object)net.Server:net.Client.Player;
                 foreach(var plan in plans.Values)
                 foreach(var item in plan.Added)
                 {
@@ -166,7 +181,7 @@ namespace ULRML
                     }
                     Apply(s,missing);
                 }
-                liveEdits=true;everActive=true;
+                liveEdits=true;TrackLists(true);everActive=true;
                 Status("ULRML active for this host session.");
             }
             catch {DisablePlan();dirty=true;Status("Options changed. Rescanning.");throw;}

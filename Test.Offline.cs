@@ -194,6 +194,11 @@ class Test
         c["Aircraft.Test/SkipGroups"]="6";
         c["Aircraft.Test/SameRoleGroups"]="7";
         c["Aircraft.Off/ExtendedStations"]=false;
+        c["Aircraft.Auto/AutoFitRacks"]=true;
+        c["Aircraft.Strict/Profile"]="Realistic";
+        c["Aircraft.Strict/AutoFitRacks"]=true;
+        c["Aircraft.Strict/ApproveLarger"]="0:AAM_Internal_Pair";
+        c["Aircraft.Strict/TrialLargerRacks"]=true;
         Call("Awake");Call("Capture",book);
         var bay=Station("Heater Bays",air);
         var edge=Station("Wing-tip rail",tip);
@@ -209,6 +214,11 @@ class Test
         var fixedSet=Station("Wingtip",tip);fixedSet.hardpoints[0].transform=null;
         var ac=Make("Test",bay,edge,rail,high,noLimit,aux,skip,normal,unnamed,tiny,fixedSet);
         Make("Off",disabled);
+        var phantom=Station("Heater Pylons",tip);
+        var automatic=Station("Heater Bays",air);
+        var conservative=Station("Heater Bays",air);
+        Make("F4E_Phantom",phantom);
+        Make("Auto",automatic);Make("Strict",conservative);
         var light=MissileRack("SRIRM_Internal",50);
         var heavier=MissileRack("QAAM_Internal",75);
         var tooHeavy=MissileRack("AAM_Internal",81);
@@ -219,6 +229,9 @@ class Test
             Station("Pylon",outside,rockets,MissileRack("AGM_External",30)));
         Call("Refresh",true);
         Check(bay.weaponOptions.SequenceEqual(new[]{air,light}),"heater accepts one same-role internal rack within reference mass and count");
+        Check(phantom.weaponOptions.Count==1,"Phantom spawn filter respected by default");
+        Check(automatic.weaponOptions.Contains(multi) && !automatic.weaponOptions.Contains(heavier),"auto-fit keeps weight limit");
+        Check(!conservative.weaponOptions.Contains(multi),"realistic rejects count overrides");
         Check(edge.weaponOptions.SequenceEqual(new[]{tip,outside}),"wingtip references stay local and external");
         Check(rail.weaponOptions.SequenceEqual(new[]{rocket,rockets}),"rocket rail keeps role");
         Check(high.weaponOptions.Contains(heavier) && !high.weaponOptions.Contains(tooHeavy),"explicit positive station limit controls wider match");
@@ -233,6 +246,39 @@ class Test
         Call("OnDestroy");
         Check(bay.weaponOptions.Count==1 && preview.weaponOptions.Count==1 && edge.weaponOptions.Count==1,"extended rollback");
     }
+    static void NewPolicyTests()
+    {
+        Check(Policy.Mode("realistic",FitMode.Balanced)==FitMode.Realistic,"profile case");
+        Check(Policy.Mode("Inherit",FitMode.Unrestricted)==FitMode.Unrestricted,"inherited mode");
+        Check(Policy.Mode("2",FitMode.Balanced)==FitMode.Balanced,"unknown profile falls back");
+        Check(!Policy.Accept(FitMode.Balanced,"warning clips 3"),"balanced blocks intersection");
+        Check(!Policy.Accept(FitMode.Realistic,"warning gap"),"realistic blocks gap");
+        Check(Policy.Accept(FitMode.Unrestricted,"warning launch direction"),"experimental warning");
+        Check(!Policy.Accept(FitMode.Unrestricted,"unverified geometry"),"missing mesh is never a pass");
+        Check(!Policy.Accept(FitMode.Unrestricted,"cache miss without graphics device"),"missing headless cache");
+        Check(Policy.Accept(FitMode.Realistic,null),"clear shape accepted");
+        Check(!Policy.AI(true,FitMode.Unrestricted) && Policy.AI(true,FitMode.Balanced),"experimental AI isolation");
+        string a=new string('A',64),b=new string('B',64);
+        Check(Policy.Peer(400,400,a,a),"matching peer");
+        Check(!Policy.Peer(399,400,a,a),"protocol mismatch");
+        Check(!Policy.Peer(400,400,a,b),"different plan");
+        Check(!Policy.Peer(400,400,null,null),"incomplete plan");
+        FakeSession.Host();
+        NetworkManagerNuclearOption.i.Client=null;
+        p=new Plugin();
+        p.Config.Settings["Session/EnableWhenHosting"]=true;
+        Call("Awake");Call("Refresh",true);
+        Check(Status().Contains("Dedicated hosting requires"),"dedicated host opt-in");
+        Call("OnDestroy");
+        p=new Plugin();
+        p.Config.Settings["Session/EnableWhenHosting"]=true;
+        p.Config.Settings["Session/RequireMatchingPeers"]=true;
+        Call("Awake");Call("Refresh",true);
+        Check(Status().StartsWith("ACTIVE"),"dedicated host with peer checks");
+        NetworkManagerNuclearOption.i.Server.Active=false;Call("Update");
+        Check(Status().StartsWith("INACTIVE"),"dedicated stop restores session");
+        Call("OnDestroy");
+    }
     static void PickerTests()
     {
         var one=new WeaponMount{jsonKey="A1",mountName="AIM-9X",ammo=1,mass=70};
@@ -241,26 +287,20 @@ class Test
         var eight=new WeaponMount{jsonKey="A8",mountName="AIM-9X x8",ammo=8};
         var blocked=new WeaponMount{jsonKey="A50",mountName="AIM-9X x50",ammo=50};
         foreach(var m in new[]{one,four,alternate,eight,blocked})m.info.missile=true;
-        var choices=new[]{new Rack{Index=0},new Rack{Index=3,Mount=four},new Rack{Index=2,Mount=one},
-            new Rack{Index=4,Mount=alternate},new Rack{Index=9,Mount=eight}};
-        var groups=Picker.Group(choices);
-        Check(groups.Count==1 && groups[0].Name=="AIM-9X","count prefixes and suffixes preserve model numbers");
-        Check(groups[0].Max==8 && groups[0].Capacity=="Max 8 per mount","station maximum ignores unavailable racks");
-        Check(groups[0].Racks.Select(x=>x.Count).SequenceEqual(new[]{1,4,4,8}),"sparse count choices and variants retained");
-        Check(groups[0].Racks.Select(x=>x.Index).SequenceEqual(new[]{2,3,4,9}),"original dropdown indices retained");
-        Check(Picker.Group(new Rack[0]).Count==0,"empty selector");
-        Check(Picker.Group(new[]{new Rack{Mount=blocked}}).Single().Max==50,"existing large rack");
-        alternate.info.nuclear=true;
-        Check(Picker.Group(choices).Count==2,"strategic variant isolated");
-        alternate.info.nuclear=false;alternate.info.missile=false;alternate.info.bomb=true;
-        Check(Picker.Group(choices).Count==2,"different weapon roles kept apart");
+        Check(Picker.Maximum(one,new[]{one,four,alternate,eight})==8,"native dropdown capacity");
+        eight.info.nuclear=true;
+        Check(Picker.Maximum(one,new[]{null,four,eight})==4,"strategic variants ignored");
+        four.info.missile=false;four.info.bomb=true;
+        Check(Picker.Maximum(one,new[]{one,four})==1,"other roles ignored");
+        Check(Picker.Maximum(one,new WeaponMount[0])==0,"empty selector");
+        Check(Picker.Name(alternate)=="AIM-9X","preserve model numbers");
         Check(Picker.Describe(one).Contains("70 kg") && Picker.Describe(one).Contains("Missile"),"weapon metadata fallback");
         one.description="Mount text";one.info.description="No description";
         Check(Picker.Describe(one)=="Mount text","placeholder description fallback");
         one.info.description="Author text";
         Check(Picker.Describe(one)=="Author text","author text wins");
         var hardware=new WeaponMount{jsonKey="RadarKit",radar=true,info=null};
-        Check(Picker.Describe(hardware).Contains("RadarKit") && Picker.Group(new[]{new Rack{Mount=hardware}}).Single().Max==0,"equipment without info or ammo");
+        Check(Picker.Describe(hardware).Contains("RadarKit"),"equipment without info or ammo");
         Check(Picker.Describe(null).Length>0,"empty station text");
     }
     static void Main(string[] args)
@@ -331,7 +371,7 @@ class Test
         Check(!Plugin.Fits(large,x,120,true) && Plugin.Fits(large,x,120,false),"optional mass reference");
         x.massLimit=50;Check(!Plugin.Fits(large,x,120,false),"group limit even without reference mass");
         RackAndSessionTests();
-        ExtendedTests();
+        ExtendedTests();NewPolicyTests();
         Console.WriteLine(count+" checks passed.");
         if(args.Length>0)
         {

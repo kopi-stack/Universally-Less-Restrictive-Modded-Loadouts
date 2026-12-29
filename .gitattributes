@@ -1,0 +1,3 @@
+*.cs -text
+Fitting/LICENSE -text
+*.ps1 -text

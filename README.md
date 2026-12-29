@@ -1,107 +1,96 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.3.0 · Nuclear Option 0.35.4 · Experimental pre-release**
+**ULRML 0.4.0 | Nuclear Option 0.35.4 | Experimental build**
 
-One BepInEx 5 plugin for mod weapons, multi-store racks, radar jammers and capacitors. Build a makeshift electronic attack aircraft or try weapons from another pack without editing the original mods.
+ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. This version removes the custom hangar planner. Aircraft selection, preview and equipping use the game's original controls.
 
-[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.3.0.0/ULRML.dll) · [Test checklist](TESTING.md) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
+## Install and first run
 
-> **Test build.** Compiled against local game assemblies and tested with simulated aircraft, racks and Steam sessions. Live flight, save handling and multiplayer are unverified. Start in a private test mission with a disposable loadout.
+1. Close Nuclear Option. Use BepInEx 5 and Blueprinter 2.2.2. Disable standalone **MoreLoadouts**, **MWCMA** and **Universal EA**. ULRML includes adapted fitting code and declares these three plugins incompatible.
+2. Keep a backup of your current DLL outside the plugins folder. Replace it with one copy of **ULRML.dll** under BepInEx/plugins. In NOMM, import the DLL as a local mod. The source folder, test code and old plugins do not need to be installed.
+3. Start the game. Allow time for the initial fit scan, especially with many aircraft packs. Check **BepInEx/config/ULRML/Session.txt** for progress. If you opened the loadout menu before the scan finished, close and reopen it.
+4. In **BepInEx/config/ulrml.loadouts.cfg**, set **EnableWhenHosting = true** under **[Session]** for solo and local hosting. Restart after changes. Existing host preferences carry over. New installations default to off. **[General] AuditOnly = true** generates the report without applying additions or menu patches.
+5. Use a private mission and a disposable preset first. Check doors, firing, model removal and rearming before sharing a loadout.
 
-## More mounting points in 0.3.0
+Older [Hangar] planner settings have no effect. There are no new keybinds. Use [NativeMenu] SafeTooltips for incomplete projectile descriptions.
 
-Heater bays and pylons, wingtip and rocket rails, side bays, fuselage and auxiliary points can now borrow racks of the same recognised weapon role without sharing a mount ID. Even an unnamed group can qualify if it has usable hardpoints and an existing conventional weapon. Bay doors and bay names establish internal placement. Aircraft-specific side and wingtip racks can establish capacity but stay on their original aircraft.
+## Native weapon list
 
-Look for **same role** and **extended** in `BepInEx/config/ULRML/Compatibility.tsv`. The report shows reference mass and any declared station limit. A 20 kg reference still rules out a 50 kg rack by default. No suitable donor means zero additions. Fixed hardware, cargo, hooks, sensors and empty groups remain excluded. Extended groups retain role checks even with OverrideRestrictions and receive no extra electronic equipment.
+- Extra weapons appear after original choices when the game exposes its normal sort method. A max label shows the largest quantity for that weapon family in the dropdown before neighbour checks. It is per mount. Linked stations can equip several mounts.
+- Press the hide control beside an addition, then confirm after a brief pause. Set **ShowHidden = true**, restart and use the restore control to bring it back. These preferences are local to the player and stored in **BepInEx/config/ULRML hidden weapons.txt**.
+- **BlockTouching** checks nearby stores on supported graphical clients. Grey choices identify a clash. A new mirrored selection that clashes may be cleared when the game saves the selection. Existing original combinations are preserved. **CapacityHints**, **BlockTouching** and **SafeTooltips** default to true.
 
-The hangar now uses a text tooltip for original racks missing required missile components. This leaves the weapon itself unchanged. Disable **SafeTooltips** under **Hangar** to restore native handling. A catalogue change during activation rolls back partial additions and schedules another scan.
+## Profiles and stations
 
-## Hangar planner
+Set **Profile** in [Matching]. Each [Aircraft.ID] section can inherit the global choice or set its own profile.
 
-Open **Loadout planner** at the top of the hangar. Scroll the left column for aircraft. The silhouette comes from the game's map icon, with the friendly icon as a fallback. Prices are the aircraft purchase value in millions. Rank, owned, reserved (R), supply and availability come from the aircraft and its inventory button. The game still controls selection and the live aircraft preview.
+| Profile | Behaviour |
+| --- | --- |
+| Realistic | Adds donor-use, placement and role checks. Disables experimental count, mass and role overrides. |
+| Balanced (default) | Retains ULRML role and rack checks. Rejects size, launch-direction and mesh conflicts. Allows selected experiments with real racks. |
+| Unrestricted | Experimental. Relaxes ordinary mod aircraft role matching and tries one higher count bracket. Reports detected physical conflicts as warnings. AI access is disabled for this aircraft. |
 
-1. Pick a station from the two rows on the right. The arrows page through additional stations.
-2. Hover over a weapon type to see its largest currently listed rack for that station. Click a type to show its real quantities. This step does not equip anything.
-3. Click a quantity to equip that exact rack. The amount applies to one mount. Linked stations can change together. The maximum does not guarantee clearance, funds, required rank, or a safe take-off weight. Different racks can have the same count. Hover for the specific mount ID. **Clear station** uses the native Empty option.
+All profiles require a registered mount, usable hardpoints and an available shape result. The declared station mass limit and configured count ceilings remain in force. Heater bays, rails and other extended groups retain role checks. Fixed equipment, cargo, hooks, strategic weapons and stations without a useful reference stay excluded. The F-4E Phantom has its own spawn validator and is skipped by default. **TryPhantom** opts into experimental matching there.
 
-The planner reads the live dropdown, including modded options. It groups by weapon name and role and separates strategic variants. Non-standard names can group poorly. Missing or inconsistent native entries are skipped. Missing descriptions use available category, name, mass or size data. The planner leaves the original pack files unchanged. Hover errors inside existing native plugins can still occur.
+### Common settings
 
-**Close planner** for the original controls, all native indicators, fuel, symmetry, presets, cargo, purchase and launch. Check native warnings before flying. Other overlays may overlap this experimental layout. Set **[Hangar] OpenOnEntry = true** to open it automatically or **Planner = false** to disable the integration. Restart after editing. The planner works with standard options even when host additions are off. Audit-only mode disables it.
+| Section | Setting | Effect |
+| --- | --- | --- |
+| Matching | StockWeapons | Allows additions on stock aircraft. Defaults off |
+| Matching | IncludeStockRacks | Adds eligible game racks to the donor pool. Defaults off |
+| Matching | IncludeLegacySAMs | Allows supported legacy air_tyen mounts. Defaults off |
+| Matching | MaxNewOptionsPerGroup | Caps weapon choices after fit checks. Defaults to 24. Electronic equipment is separate |
+| Matching | AllowAI | Allows compatible additions for AI. Defaults off. The host runs AI selection |
+| General | ExcludeAircraft | Comma-separated exact aircraft IDs |
+| Filters | ExcludeMounts | Comma-separated mount IDs to exclude globally |
+| Filters | AdditionalModAircraft / AdditionalModMounts | Explicit IDs for packs loaded before the initial catalogue snapshot |
+| Stations | InternalBays / ExternalPylons | Enables each station category |
+| Equipment | Capacitor / FullSizeExternalJammer | Enables supported equipment when its definitions and components are present |
 
-## Changes in 0.1.1
-
-- **Session.txt** in `BepInEx/config/ULRML/` distinguishes applied options from proposals. Look for **Active during this run=True** after exiting. The current status returns to INACTIVE on normal shutdown.
-- Inactive sessions leave the AI weapon choices alone. Waiting for Blueprinter or a session is logged as information. A disabled host gets an explicit setup message.
-- The adapter skips new choices that lack the projectile components the stock hangar tooltip reads. Check **tooltip risk** in the report. If hovering still fails, look for **Hangar DisplayInfo failed for** in the BepInEx log. This diagnostic preserves the original exception and leaves existing pack options intact.
-- The plugin restores its edits on quit and avoids calling a stopped Steam client. Everyone in the test session should use the same version.
-
-## Install
-
-1. Close the game. Replace any older ULRML DLL and keep only one copy. Existing ULRML settings carry over. Disable **MWCMA** and **Universal EA Loadouts** in your mod manager. ULRML declares both incompatible. Keep your old configs for rollback.
-2. Use BepInEx 5 and Blueprinter 2.2.2. Put **ULRML.dll** in `BepInEx/plugins/ULRML/` or import that file through NOMM. Leave your aircraft and weapon packs installed separately.
-3. Start the game, wait for Blueprinter to finish, then exit. Read `BepInEx/config/ULRML/Compatibility.tsv` to see proposed choices and group numbers.
-4. In `BepInEx/config/ulrml.loadouts.cfg`, set **EnableWhenHosting = true** under **[Session]** for a local host, including solo. Restart. Check `BepInEx/LogOutput.log` for **ULRML active**. If the game does not establish a local host, the plugin only proposes changes.
-
-Hosting defaults to off on a fresh install. Upgrading keeps the existing setting. A client with matching settings can still follow an enabled friend. Use **AuditOnly = true** to prevent all changes even when joining a friend. No keybinds are added.
-
-## Choose aircraft and equipment
-
-ULRML reads the current Blueprinter catalogue on launch. Change packs with the game closed. New definitions can qualify without a plugin update. A weapon needs a registered mount already offered on a suitable donor aircraft. Unusual stations, bespoke launchers, missing packs and some early-loading definitions may be skipped.
+### Per aircraft
 
 | Setting | Effect |
 | --- | --- |
-| Aircraft section → Enabled | Turns all ULRML changes on or off for that aircraft |
-| Weapons / Electronics | Controls the two features separately |
-| ExtendedStations | Enables the extended groups above by default. Set false to skip them on this aircraft |
-| SkipGroups | Comma-separated group numbers to leave unchanged, e.g. `1,3`. Takes priority over other settings |
-| SameRoleGroups | Additional group numbers or `*` for every eligible group. Keeps weight and count checks. Empty by default |
-| UseStationLimitGroups | Experimental. Exact group numbers only. Allows heavier weapons up to the declared station limit if positive. Empty by default. Check door and release clearance in a private mission |
-| OverrideRestrictions | Relaxes common-rack and weapon role checks on ordinary groups of a mod aircraft. Defaults off |
-| TrialLargerRacks | Tries one higher count bracket, subject to mass limits. Defaults off |
-| PylonMax / BayMax | Caps rounds per new weapon mount at 8 outside and 50 inside. Zero stops new weapons on that station type |
-| Block | Rejects a mount ID everywhere on that aircraft or just one group using `index:mountID` |
-| ApproveLarger | Allows specific group and mount pairs above the original count. Use only after inspection |
-| Matching → StockWeapons | Extends mod weapons to stock aircraft. Defaults off |
-| Matching → MaxNewOptionsPerGroup | Limits menu choices, independently of round count |
-| Filters → ExcludeMounts | Suppresses ULRML additions by exact mount ID across aircraft |
+| Enabled / Weapons / Electronics | Enable the adapter and its two categories separately |
+| ExtendedStations | Includes heater and side bays, rail, fuselage, auxiliary and unfamiliar conventional weapon groups |
+| SkipGroups | Comma-separated group numbers to leave alone, such as 1,3 |
+| SameRoleGroups | Additional group numbers or * for eligible same-role matching without a shared mount ID |
+| UseStationLimitGroups | Exact group numbers for a heavier candidate up to a positive declared limit. No effect without a declared limit |
+| AutoFitRacks | Optional in Balanced. Tests larger existing rack sizes up to the ceilings, within mass and physical limits |
+| TrialLargerRacks | Tries one count bracket above existing evidence |
+| ApproveLarger | Comma-separated groupIndex:mountID pairs above the usual count. Physical checks still apply in Balanced |
+| Block | A mount ID or groupIndex:mountID. Blocks take priority |
+| OverrideRestrictions | Relaxes shared rack and role checks on ordinary mod aircraft groups. The aircraft's own plugin may still reject the choice |
+| PylonMax / BayMax | Maximum rounds per mount, up to 8 external and 50 internal. Zero stops weapon additions for that type |
 
-Edit the generated section rather than duplicating it. This example lets the Angler try larger racks while keeping the conservative role checks.
+Example for testing larger racks on one aircraft. Edit its existing section after the first scan.
 
 ```ini
 [Aircraft.UT_Angler]
-Enabled = true
-Weapons = true
-Electronics = true
-OverrideRestrictions = false
-TrialLargerRacks = true
-PylonMax = 6
-BayMax = 12
+Profile = Balanced
+AutoFitRacks = true
 ```
 
-For a row marked **review only**, copy just the pair before the space, for example `2:ExampleRack`, into ApproveLarger. Separate pairs with commas. Block wins over approval. Recheck group numbers after an aircraft update. All changes require a restart.
+The adapter checks power and component requirements for Aryx jammer pods, the stock jammer and the Primrose capacitor. The capacitor needs its original pack and both attach/remove hooks. No equipment pack is bundled. Extended groups receive weapons only.
 
-### How the rack estimate works
+## Reports and cache
 
-The adapter compares the donor's internal or external location, original shared choices, role, declared mass and ammo count. It checks the station mass limit when positive. With trials on, a two-round reference can suggest four, four can suggest six and six can suggest eight. A larger jump needs an exact approval. Matching uses original options, so additions cannot increase the next estimate.
+**BepInEx/config/ULRML/Compatibility.tsv** shows additions, limits, rejected pairs, warnings and review-only candidates. A proposed choice becomes usable only after session activation. Check the applied count in **Session.txt**.
 
-**An ammo count is a clue, not a clearance test.** No mesh or door simulation is performed. A 50-round bay needs a real compatible 50-round donor. ULRML creates no rounds, new racks or weapon IDs. Group symmetry may multiply the number shown for a whole aircraft. Check release, rearming and other players' views. Block a combination if it clips or leaves a ghost model.
+**BepInEx/cache/ULRML-fit-040.txt** stores completed fit decisions. Close the game and remove this cache to force a fresh scan after an aircraft model or animation change. Cache fingerprints cannot detect every possible geometry change. Interrupted scans may need to repeat work. Flight testing remains necessary. Mesh sampling and estimated positions for moving parts cannot prove clean separation, prevent all clipping or repair an aircraft's own release logic.
 
-### Jammers and capacitors
+## Multiplayer
 
-Electronics work on eligible powered aircraft, including stock aircraft. The adapter checks for the stock external jammer, small external and internal pods from Aryx, and the P220 Primrose capacitor with its attach and removal hooks. Missing equipment is skipped. Existing aircraft power generation and jammer controls still matter.
+Use matching plugins, content packs and settings. Steam friends mode remains the default. Opted-in hosts share a plan digest and timestamp through Steam Rich Presence. A supported friend client requires a fresh matching plan before enabling additions.
 
-**Override warning** — Enabling OverrideRestrictions can expose unsupported combinations, including Skua jammer candidates. It changes the choices offered in memory. A pack can still reject a selection during validation or reload. The adapter leaves mission rules, fixed equipment, nuclear weapon exclusions, network registration and third-party DLLs alone.
+**RequireMatchingPeers = true** under [Session] opts into an experimental alternative on both host and clients. It compares the protocol and effective plan during joining. Enabled hosts refuse clients without a matching response, including peers still scanning. Wait for both scans before joining. This is a compatibility check. It does not authenticate mod contents. It does not continuously renegotiate during an ongoing session. Restart the session after changing packs.
 
-## Flying with friends
+Dedicated batch-mode servers require both **EnableWhenHosting** and **RequireMatchingPeers**. A graphics-free server needs a copy of the matching ULRML cache generated on a graphical client with identical content. Uncached combinations are skipped. Live neighbouring geometry checks require graphics. Leave AI additions off for headless sessions.
 
-Use matching game, plugin, aircraft and weapon pack versions, plus the same loadout settings. The host must opt in. ULRML shares a timestamp and a SHA-256 digest of proposed additions through Steam Rich Presence. No config contents are sent. Friends must be able to see the marker. A remote client checks its connected Steam peer, friendship, marker age and the local plan before applying changes. This is an experimental compatibility check, not an anti-cheat system. Steam caching may delay activation or revocation by about a minute.
+## Build, testing and credit
 
-Non-friend clients, dedicated servers, unavailable Steam metadata and unmatched plans are unsupported. Compare the plan IDs in the reports. A host can still see options while a client is blocked. Avoid using added stores in a mixed session. NOMM installation alone does not synchronise these settings.
+Run **build.ps1** with PowerShell 7.4 or later and the game installed. The script uses the bundled Roslyn compiler and local game assemblies. Use **-Game** for a custom game path. **test.ps1** runs synthetic tests on Windows with PowerShell 7 and the .NET Framework compiler. See [TESTING.md](TESTING.md) for live checks.
 
-## Build and review
+This AI-assisted project adapts code from [Echocean20/MoreLoadouts v1.6.0](https://github.com/Echocean20/MoreLoadouts/tree/v1.6.0), commit f79cf5f6fb9781cc660c3c0238d5f6d9e4dcca94. The adapted fitting, native menu, AI, caching and network code is covered by the [MIT notice](Fitting/LICENSE), also embedded in the DLL as ULRML.MoreLoadouts.LICENSE. Preserve the notice when redistributing.
 
-Use Windows PowerShell with the .NET Framework 4 compiler. Run `./test.ps1` for the offline suite and `./build.ps1 -Game 'D:\SteamLibrary\steamapps\common\Nuclear Option'` for a local build. Omit -Game for the default Steam directory. The build reads the game's managed assemblies and BepInEx and Blueprinter from the local installation. Only `ULRML.*.cs` is compiled into the release DLL. Test doubles live in `Test.*.cs`.
-
-**AI-assisted development** — Generative AI contributed substantially to the code, tests, documentation and build. The source is available for review. No third-party game assets, binaries or mod content are included. This independent community project relies on Nuclear Option by Shockfront Studios, BepInEx, Harmony, Blueprinter by nikkorap and the Steamworks integration shipped with the game. Optional content belongs to the respective pack creators.
-
-The [manifest](ULRML.json) describes this pre-release. Publication on GitHub does not imply a NOMM listing.
+[Download ULRML 0.4.0](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.0.0/ULRML.dll) | [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -1,0 +1,78 @@
+#if !OFFLINE
+using System;
+using System.Linq;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+
+namespace ULRML
+{
+    public sealed partial class Plugin
+    {
+        internal static ManualLogSource Log;
+        internal static ConfigEntry<bool> AiUsesAdded,ShowHidden,BlockTouching;
+        internal static bool CapacityHints;
+        internal static bool Strict => active && !active.audit && active.strictNetwork && !active.quitting;
+        internal static bool RequiresPeers => Strict && active.hostOptIn;
+        internal static string CurrentPlan => Strict && !active.dirty && !active.pending && active.fitting==null ? active.signature : null;
+        float nextReport;
+        internal static void Progress(string aircraftId)
+        {
+            if(!active || Time.unscaledTime<active.nextReport)return;
+            active.nextReport=Time.unscaledTime+5;
+            active.Status("Checking fit for "+Cell(aircraftId)+". Wait for the final report.");
+        }
+        partial void ConfigureRuntime()
+        {
+            Log=Logger;
+            AiUsesAdded=Config.Bind("Matching","AllowAI",false,"Allow computer-controlled aircraft to use compatible new weapons.");
+            ShowHidden=Config.Bind("NativeMenu","ShowHidden",false,"Show hidden weapons with a restore button.");
+            BlockTouching=Config.Bind("NativeMenu","BlockTouching",true,"Block additions that intersect another store. Requires a graphics device.");
+            CapacityHints=Switch("NativeMenu","CapacityHints",true,"Add the largest listed quantity to additional choices in the native dropdown.");
+        }
+        partial void StartRuntime()
+        {
+            patches.PatchAll(typeof(Plugin).Assembly);
+            if(Switch("NativeMenu","SafeTooltips",true,"Use text for incomplete projectile tooltips."))
+                Hook(typeof(AircraftSelectionMenu),"DisplayInfo","SafeDisplay","Description",null);
+            if(strictNetwork)Logger.LogWarning("Matching peer check enabled. Enabled hosts require matching plans before joining.");
+        }
+        partial void StopRuntime(){Fit.Library.Reset();}
+        partial void BeginChecks(){fitting=Fit.Library.Work(plans);}
+        partial void Decision(HardpointSet set,WeaponMount w,ref string result){result=Fit.Library.Result(set,w);}
+        partial void TrackLists(bool enabled){Fit.Library.Track(enabled,plans.Values);}
+        static T ReadField<T>(object target,string field) where T:class
+        {return AccessTools.Field(target.GetType(),field)?.GetValue(target) as T;}
+        static void Description(AircraftSelectionMenu __instance,WeaponMount __0)
+        {
+            if(!active || !__instance || !__0)return;
+            try
+            {
+                var text=ReadField<TMP_Text>(__instance,"info");
+                if(text && Picker.Blank(text.text))text.text=Picker.Describe(__0);
+            }
+            catch(Exception e){active.Warn("Description fallback: "+e.Message);}
+        }
+        static bool SafeDisplay(AircraftSelectionMenu __instance,WeaponMount __0)
+        {
+            if(!active || active.quitting || !__instance)return true;
+            try
+            {
+                var issue=HoverIssue(__0);
+                if(issue==null)return true;
+                var text=ReadField<TMP_Text>(__instance,"info");
+                var image=ReadField<GameObject>(__instance,"weaponImageArea");
+                var stats=ReadField<GameObject>(__instance,"weaponInfoArea");
+                if(!text || !image || !stats)return true;
+                text.text=Picker.Name(__0)+"\n"+Picker.Describe(__0);
+                image.SetActive(false);stats.SetActive(false);
+                active.Warn("Text tooltip for "+Cell(__0.jsonKey)+" ("+issue+").");
+                return false;
+            }
+            catch(Exception e){active.Warn("Text tooltip unavailable: "+e.Message);return true;}
+        }
+    }
+}
+#endif
