@@ -337,7 +337,7 @@ class Test
         Check(preset.Check("",2,(i,k)=>0)!=null && preset.Check("",2,(i,k)=>2)!=null,"reject unavailable and ambiguous weapons");
         bool caught=false;
         try{data.Commit(preset,null);}catch(InvalidOperationException){caught=true;}
-        Check(caught && !File.Exists(file),"cannot delete legacy entries");
+        Check(caught && !File.Exists(file),"local file writer rejects foreign entries");
         var fresh=new Preset{Aircraft="id",Name="Test + 50% / β",Layout="A|B",Keys=new[]{"ab\t=1",""},Fuel=.4f,Livery="Paint #1"};
         Check(fresh.Check("B|A",2,(i,k)=>1)!=null,"reject reordered local layouts");
         Check(!Preset.ValidName(" ") && !Preset.ValidName("<b>") && !Preset.ValidName(new string('a',41)),"guard names");
@@ -355,7 +355,7 @@ class Test
         caught=false;
         try{data.Commit(fresh,null);}catch(IOException){caught=true;}
         Check(caught && data.Find("id",p.Name)!=null,"stale snapshot blocked, memory preserved");
-        loaded.Commit(fresh,null);
+        loaded.Delete(fresh);
         Check(!new PresetBook(file).For("id","A").Any(),"delete a local preset");
         Check(new PresetBook(file+".bak").Find("id",fresh.Name).SameLoad(fresh),"delete preserves last saved loadout in backup");
         var gate=new PresetConfirmation();
@@ -385,6 +385,34 @@ class Test
         caught=false;
         try{reopen.SetHidden(fresh,true);}catch(InvalidOperationException){caught=true;}
         Check(caught,"local presets cannot be mistaken for imports");
+        // The hangar can show two DEFAULT rows with different sources and fuel.
+        var legacyRows=lines.Select(s=>s.Replace("0.25","0.14")).ToArray();
+        var spinyRows=lines.Select(s=>s.Replace("0.25","0.50")).ToArray();
+        var records=new PresetBook(file);
+        records.Import(legacyRows,"Legacy");
+        records.Import(spinyRows,"Spiny");
+        records.Import(legacyRows.Select(s=>s.Replace("Aircraft:A:","Aircraft:B:")),"Legacy");
+        var own=new Preset{Aircraft="id",Name="DEFAULT",Keys=new[]{"mounted"},Fuel=.6f};
+        records.Commit(null,own);
+        var rows=records.For("id","A").ToArray();
+        var first=rows.Single(v=>v.Source=="Legacy");
+        var second=rows.Single(v=>v.Source=="Spiny");
+        Check(!gate.Request(first,"delete",20) && !gate.Request(second,"delete",21),"same-name imported rows require independent confirmation");
+        Check(gate.Request(second,"delete",22),"confirm targets the selected source");
+        records.Delete(second);
+        Check(records.For("id","A").SequenceEqual(new[]{own,first}),"delete Spiny leaves local and Legacy rows");
+        var restart=new PresetBook(file);
+        Check(restart.Import(spinyRows,"Spiny")==0 && restart.Import(legacyRows,"Legacy")==1,"removed source stays deleted after restart");
+        Check(restart.Import(legacyRows.Select(s=>s.Replace("Aircraft:A:","Aircraft:B:")),"Legacy")==1,"deletion scoped to one aircraft");
+        var remaining=restart.For("id","A").Single(v=>v.Legacy);
+        restart.SetHidden(remaining,true);
+        restart.Delete(remaining);
+        Check(restart.For("id","A").Single().SameLoad(own),"delete from hidden preserves same-name local save");
+        caught=false;
+        try{records.Delete(first);}catch(IOException){caught=true;}
+        Check(caught && records.For("id","A").Contains(first),"stale delete request does not change the list");
+        Check(new PresetBook(file).Import(legacyRows,"Legacy")==0,"deleted hidden row does not return on restart");
+        File.Delete(file+".deleted");File.Delete(file+".deleted.bak");
         File.Delete(file+".hidden");File.Delete(file+".hidden.bak");
         File.Delete(file);File.Delete(file+".bak");
     }

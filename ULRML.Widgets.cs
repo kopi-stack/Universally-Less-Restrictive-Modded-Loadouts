@@ -27,8 +27,8 @@ namespace ULRML
         sealed class CellRow
         {
             internal RectTransform rect;
-            internal TMP_Text name,meta,actionLabel;
-            internal Button action,load;
+            internal TMP_Text name,meta,deleteLabel,visibilityLabel;
+            internal Button delete,visibility,load;
             internal Preset preset;
         }
         readonly CellRow[] pool=new CellRow[Visible+1];
@@ -173,11 +173,14 @@ namespace ULRML
                 var row=pool[i]=new CellRow();
                 row.rect=Rect(list.content,"Preset",0,i*RowHeight,330,RowHeight-2);
                 row.load=ButtonAt(row.rect,"",0,0,254,RowHeight-2,i%2==0?Row:Alt,()=>Load(row.preset));
-                row.name=Text((RectTransform)row.load.transform,"",7,0,174,34,15,Ink);
-                row.meta=Text((RectTransform)row.load.transform,"",183,0,66,34,12,Dim,TextAlignmentOptions.MidlineRight);
-                row.action=ButtonAt(row.rect,"Delete",258,2,68,30,Red,()=>ManagePreset(row.preset));
-                row.actionLabel=row.action.GetComponentInChildren<TMP_Text>(true);
-                row.actionLabel.fontSize=14;
+                row.name=Text((RectTransform)row.load.transform,"",7,0,174,19,15,Ink);
+                row.meta=Text((RectTransform)row.load.transform,"",7,18,174,15,12,Dim);
+                row.visibility=ButtonAt(row.rect,"Hide",190,2,64,30,Box,()=>ChangeVisibility(row.preset));
+                row.visibilityLabel=row.visibility.GetComponentInChildren<TMP_Text>(true);
+                row.visibilityLabel.fontSize=13;
+                row.delete=ButtonAt(row.rect,"Delete",258,2,68,30,Red,()=>DeletePreset(row.preset));
+                row.deleteLabel=row.delete.GetComponentInChildren<TMP_Text>(true);
+                row.deleteLabel.fontSize=14;
             }
             list.onValueChanged.AddListener(_=>DrawRows());
             status=Text(root,"",10,430,330,36,13,Dim,TextAlignmentOptions.MidlineLeft,true);
@@ -187,10 +190,9 @@ namespace ULRML
             foreach(var row in pool)
             {
                 if(row==null || row.preset==null)continue;
-                bool imported=row.preset.Legacy;
                 bool armed=confirmation.Target==row.preset && confirmation.Operation=="delete";
-                row.actionLabel.text=imported ? (hiddenView?"Restore":"Hide") : (armed?"Confirm":"Delete");
-                row.action.image.color=imported ? (hiddenView?Green:Box) : (armed?new Color(.76f,.19f,.13f):Red);
+                row.deleteLabel.text=armed?"Confirm":"Delete";
+                row.delete.image.color=armed?new Color(.76f,.19f,.13f):Red;
             }
         }
         void DrawRows()
@@ -209,9 +211,15 @@ namespace ULRML
                 row.preset=entry;
                 if(entry==null)continue;
                 row.load.interactable=!hiddenView;
+                float width=entry.Legacy?186:254;
+                ((RectTransform)row.load.transform).sizeDelta=new Vector2(width,RowHeight-2);
+                row.name.rectTransform.sizeDelta=new Vector2(width-12,19);
                 row.name.text=entry.Name;
                 string fuel=Mathf.RoundToInt(entry.Fuel*100)+"%";
-                row.meta.text=entry.Legacy?entry.Source+"\n"+fuel:fuel;
+                row.meta.text=(entry.Legacy?entry.Source:"Local")+"   /   "+fuel;
+                row.visibility.gameObject.SetActive(entry.Legacy);
+                row.visibilityLabel.text=hiddenView?"Restore":"Hide";
+                row.visibility.image.color=hiddenView?Green:Box;
             }
             UpdateActions();
         }

@@ -20,7 +20,7 @@ namespace ULRML
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
-        internal const string Release="0.4.7";
+        internal const string Release="0.4.8";
         const string Id="ulrml.loadouts";
         const string Cap="P220_capPack", Internal="Aryx_SmallJammingPod_Internal",
             External="Aryx_SmallJammingPod", Full="JammingPod1";

@@ -25,12 +25,12 @@
   "artifacts": [
     {
       "fileName": "ULRML.dll",
-      "version": "0.4.7.0",
+      "version": "0.4.8.0",
       "category": "preRelease",
       "type": "plugin",
       "gameVersion": "0.35.4",
-      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.7.0/ULRML.dll",
-      "hash": "sha256:d261e6bcd11a4d577d55aa19e1fac89a384a9d8a0c29be7364416e605b976596",
+      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.8.0/ULRML.dll",
+      "hash": "sha256:9980cf71d5263325228bd76e6dfb7145667774793ce9e7f18744ea1a6f9f6e9c",
       "dependencies": [
         {
           "id": "com.nikkorap.blueprinter",

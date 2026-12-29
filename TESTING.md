@@ -1,4 +1,4 @@
-# ULRML 0.4.7 verification
+# ULRML 0.4.8 verification
 
 ## Offline
 
@@ -14,6 +14,7 @@ Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses t
 ## Hangar checks in game
 
 - [ ] Create two spare presets. Press Delete, wait six seconds, and check that the button returns to Delete without removing anything. Arm one row and then another. Confirm only the second row, restart and verify the first remains and the equipped loadout did not change.
+- [ ] On a test profile, filter for DEFAULT on an aircraft with Legacy and Spiny entries. Confirm both show Delete and Hide. Click Delete on each in turn and verify only the second is armed. Confirm it, reopen the hangar, restart and check the other DEFAULT is still available. Verify the original config files are unchanged.
 - [ ] Hide one imported preset. Open Hidden, then Restore. Check that same-name rows from other sources and the original config files are unchanged.
 
 - [ ] With NO_ChatUI enabled, type "Test Tango T" in Name / filter. Check both tap and hold on the chat key. Neither should open chat or toggle a panel. Click outside and verify that the regular chat shortcut works again. Repeat with stock chat.
@@ -28,7 +29,7 @@ Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses t
 
 ## Private flight before multiplayer
 
-- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.7 and patch errors.
+- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.8 and patch errors.
 - [ ] Wait for the first scan. Check Compatibility.tsv for expected rejections and Session.txt for the active count. Restart with identical packs and compare cached pair counts and plan ID.
 - [ ] Confirm normal aircraft selection, no custom planner, correct native dropdown selection, hide / restore, quantity hints and recovery after hovering over Undertow DCB200 or DCB500.
 - [ ] Try a heater bay, a tip rail and a conventional internal bay. Cycle gear, flaps and doors. Fire every store, check for residual models, then rearm and reload a disposable preset.

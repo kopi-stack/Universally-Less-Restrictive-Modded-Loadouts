@@ -230,7 +230,11 @@ namespace ULRML
         {
             bool accepted=confirmation.Request(p,op,Time.unscaledTime);
             UpdateActions();
-            if(!accepted)Message((op=="delete"?"Confirm to delete ":"Press Save again to replace ")+p.Name+" (5s).",true);
+            if(!accepted)
+            {
+                string name=p.Legacy?p.Source+" / "+p.Name:p.Name;
+                Message((op=="delete"?"Confirm to delete ":"Press Save again to replace ")+name+" (5s).",true);
+            }
             return accepted;
         }
         void Save()
@@ -250,27 +254,30 @@ namespace ULRML
             }
             catch(Exception e){Message(e.Message,true);}
         }
-        void ManagePreset(Preset p)
+        void ChangeVisibility(Preset p)
+        {
+            if(p==null || !p.Legacy || book==null || !filtered.Contains(p))return;
+            CancelRecovery();
+            CancelConfirmation();
+            try
+            {
+                bool restore=hiddenView;
+                book.SetHidden(p,!restore);
+                Refresh();
+                Message((restore?"Restored ":"Hidden ")+p.Source+" / "+p.Name);
+            }
+            catch(Exception e){Message(e.Message,true);}
+        }
+        void DeletePreset(Preset p)
         {
             if(p==null || book==null || !filtered.Contains(p))return;
             CancelRecovery();
+            if(!Confirm("delete",p))return;
             try
             {
-                string verb;
-                if(p.Legacy)
-                {
-                    CancelConfirmation();
-                    book.SetHidden(p,!hiddenView);
-                    verb=hiddenView?"Restored ":"Hidden ";
-                }
-                else
-                {
-                    if(!Confirm("delete",p))return;
-                    book.Commit(p,null);
-                    verb="Deleted ";
-                }
+                book.Delete(p);
                 Refresh();
-                Message(verb+p.Name);
+                Message("Deleted "+(p.Legacy?p.Source+" / ":"")+p.Name);
             }
             catch(Exception e){Message(e.Message,true);}
         }

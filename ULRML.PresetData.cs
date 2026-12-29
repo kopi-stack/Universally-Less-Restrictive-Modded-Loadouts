@@ -92,7 +92,30 @@ namespace ULRML
         List<Preset> local=new List<Preset>();
         readonly Dictionary<string,List<Preset>> imported=new Dictionary<string,List<Preset>>(StringComparer.Ordinal);
         string[] snapshot,hiddenSnapshot;
-        readonly string hiddenPath;
+        readonly string hiddenPath,deletedPath;
+        string[] deletedSnapshot;
+        readonly HashSet<string> deleted=new HashSet<string>(StringComparer.Ordinal);
+
+        // A named section in one source file. Two aircraft or two sources can both have DEFAULT.
+        static string ImportId(Preset p)
+        {
+            return p.Source+"\t"+Uri.EscapeDataString(p.Aircraft)+"\t"+Uri.EscapeDataString(p.Name);
+        }
+        internal void Delete(Preset p)
+        {
+            if(p==null)throw new ArgumentNullException("p");
+            if(!p.Legacy){Commit(p,null);return;}
+            List<Preset> rows;
+            if(!imported.TryGetValue(p.Aircraft,out rows) || !rows.Contains(p))
+                throw new InvalidOperationException("Preset no longer available.");
+            string key=ImportId(p);
+            // Commit the import exclusion before removing the row. Never write to another mod.
+            var lines=deleted.Concat(new[]{key}).OrderBy(k=>k,StringComparer.Ordinal).ToArray();
+            WriteSnapshot(deletedPath,lines,deletedSnapshot);
+            deletedSnapshot=lines;
+            deleted.Add(key);
+            rows.Remove(p);
+        }
         HashSet<string> hidden=new HashSet<string>(StringComparer.Ordinal);
         static string HiddenKey(Preset p){return p.Source+"\t"+p.Encode();}
         internal bool IsHidden(Preset p){return p.Legacy && hidden.Count!=0 && hidden.Contains(HiddenKey(p));}
@@ -113,6 +136,12 @@ namespace ULRML
         internal PresetBook(string file)
         {
             path=file;
+            deletedPath=file+".deleted";
+            if(File.Exists(deletedPath))
+            {
+                deletedSnapshot=File.ReadAllLines(deletedPath);
+                deleted.UnionWith(deletedSnapshot);
+            }
             hiddenPath=file+".hidden";
             if(File.Exists(hiddenPath))
             {
@@ -182,7 +211,8 @@ namespace ULRML
                 string line=raw.Trim();
                 if(line.StartsWith("[",StringComparison.Ordinal) && line.EndsWith("]",StringComparison.Ordinal))
                 {
-                    if(item!=null && saved && valid && hasFuel && keys.Count>0 && keys.Count==keys.Keys.Max()+1)
+                    if(item!=null && saved && valid && hasFuel && keys.Count>0 && keys.Count==keys.Keys.Max()+1 &&
+                        (deleted.Count==0 || !deleted.Contains(ImportId(item))))
                     {
                         item.Keys=Enumerable.Range(0,keys.Count).Select(i=>keys[i]).ToArray();
                         List<Preset> list;
