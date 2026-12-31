@@ -14,7 +14,7 @@ using Menu=ULRML.Fit.ShowListPatch;
 
 namespace ULRML
 {
-    internal sealed class HintMount : MonoBehaviour {internal WeaponMount mount;}
+    internal sealed class HintMount : MonoBehaviour {internal WeaponMount mount;internal int maximum;}
 
     public sealed partial class Plugin
     {
@@ -32,10 +32,13 @@ namespace ULRML
         {
             PresetFocus.Exit(__state,ref InputFieldChecker.InsideInputField);
         }
+        static HintMount currentHint;
         static bool ResolveHint(TMP_Text __0,Action<WeaponMount> ___OnHover)
         {
             if(!__0 || !__0.TryGetComponent<HintMount>(out var hint) || !hint.mount)return true;
-            ___OnHover?.Invoke(hint.mount);
+            var prior=currentHint;
+            try{currentHint=hint;___OnHover?.Invoke(hint.mount);}
+            finally{currentHint=prior;}
             return false;
         }
         static void BindPanel(AircraftSelectionMenu __instance)

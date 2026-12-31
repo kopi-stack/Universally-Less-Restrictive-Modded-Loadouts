@@ -6,7 +6,21 @@ namespace ULRML
 {
     public sealed partial class Plugin
     {
-        private static Store Describe(WeaponMount w, bool bay, bool referenceOnly=false)
+        // In SAMs for Aircraft these are missile IDs, not radar equipment. Never strip
+        // "radar" from arbitrary pack names or let an unknown suffix bypass Special().
+        internal static bool ConventionalSam(string key,int count)
+        {
+            const string first="air_tyen_sam_radar1_", second="air_tyen_sam_radar2_";
+            if(!key.StartsWith(first,StringComparison.Ordinal) && !key.StartsWith(second,StringComparison.Ordinal))return false;
+            switch(key.Substring(first.Length))
+            {
+                case "single":case "single_internal":return count==1;
+                case "double":case "double_internal":case "double_compact":return count==2;
+                case "triple":return count==3 && key.StartsWith(first,StringComparison.Ordinal);
+                default:return false;
+            }
+        }
+        internal static Store Describe(WeaponMount w, bool bay, bool referenceOnly=false)
         {
             if (!w || !w.info || !w.prefab || String.IsNullOrEmpty(w.jsonKey) || !w.IsAllowed(false) ||
                 w.turret || w.radar || w.countermeasure || w.tailHook || w.slingloadHook ||
@@ -15,7 +29,8 @@ namespace ULRML
             if (i.nuclear || i.strategic || i.cargo || i.troops || i.sling || i.gun || i.energy ||
                 i.jammer || i.jato || i.mountedUnit || i.hideInDisplay) return null;
             string key = w.jsonKey.ToLowerInvariant();
-            if (Rules.Special(key,referenceOnly) || Rules.Any((w.mountName ?? "").ToLowerInvariant(),"nuclear","strategic","nuke")) return null;
+            bool knownSam=i.missile && !i.bomb && !i.glideBomb && ConventionalSam(key,w.ammo);
+            if ((!knownSam && Rules.Special(key,referenceOnly)) || Rules.Any((w.mountName ?? "").ToLowerInvariant(),"nuclear","strategic","nuke")) return null;
             if(referenceOnly && (bay ? key.Contains("external") : Rules.Any(key,"internal","_bay","_int_","_sidebay","_mainbay"))) return null;
             string kind = Rules.Kind(key,i.bomb || i.glideBomb,i.missile);
             if (kind.Length == 0 && i.missile) kind="missile";
@@ -48,13 +63,16 @@ namespace ULRML
             return found;
         }
 
-        ILookup<bool,Store> Catalogue(List<AircraftDefinition> list,HashSet<string> duplicates,HashSet<HardpointSet> shared)
+        System.Collections.IEnumerator CollectDonors(List<AircraftDefinition> list,HashSet<string> duplicates,
+            HashSet<HardpointSet> shared,Dictionary<string,Store> pool)
         {
-            var pool=new Dictionary<string,Store>(StringComparer.Ordinal);
+            var frame=System.Diagnostics.Stopwatch.StartNew();
             var ambiguous=new HashSet<string>(book.weaponMounts.Where(w=>w).Distinct()
                 .GroupBy(w=>w.jsonKey).Where(g=>g.Count()>1).Select(g=>g.Key));
             foreach(var d in list)
             {
+                if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
+                if(CatalogueStale())yield break;
                 if(duplicates.Contains(d.jsonKey)) continue;
                 try
                 {
@@ -79,7 +97,6 @@ namespace ULRML
                 }
                 catch(Exception e){Warn("Donor "+d.jsonKey+": "+e.Message);}
             }
-            return pool.Values.OrderBy(x=>x.Key,StringComparer.Ordinal).ToLookup(x=>x.Inside);
         }
 
         // Encode delimiters in IDs so different aircraft never share a config section.
@@ -99,7 +116,7 @@ namespace ULRML
         internal struct RackChoice
         {
             internal Store Rack;
-            internal bool Approved;
+            internal bool Approved,Requested;
             internal string Reason;
         }
 
@@ -110,6 +127,7 @@ namespace ULRML
             if(choices.Count==0)yield break;
             var groups=choices.GroupBy(x=>x.Rack.Kind).OrderBy(g=>g.Key,StringComparer.Ordinal)
                 .Select(g=>g.OrderByDescending(x=>x.Approved)
+                    .ThenByDescending(x=>x.Requested)
                     .ThenByDescending(x=>x.Reason=="match")
                     .ThenByDescending(x=>x.Rack.Count).ToArray()).ToList();
             int rounds=groups.Max(g=>g.Length);
@@ -153,20 +171,30 @@ namespace ULRML
                 var reasons=plan.Reasons[j]=new Dictionary<WeaponMount,string>();
                 if(settings.Arms && baseline.Count!=0)
                 {
+                    var requested=compatibility.At(id,j);
                     var choices=new List<RackChoice>();
                     foreach(var rack in catalogue[bay])
                     {
                         if(existing.Contains(rack.Key) || Blocked(settings.Blocked,prefix,rack.Key))continue;
                         bool permit=settings.Approved.Count>0 && settings.Approved.Contains(prefix+rack.Key);
+                        bool alias=requested!=null && requested.Contains(rack.Key);
                         var match=Rules.Evaluate(rack,baseline,bay,s.massLimit,bay?settings.BayMax:settings.PylonMax,
                             settings.Relax && !special,settings.Trial,permit,sameRole,useLimit);
+                        // A named, evidenced donor may use the same-role route in Balanced.
+                        // Do not widen trial sizes, reference mass or the strict profile.
+                        if(alias && match=="no anchor" && settings.Profile==FitMode.Balanced && !special)
+                        {
+                            if(Rules.Evaluate(rack,baseline,bay,s.massLimit,bay?settings.BayMax:settings.PylonMax,
+                                false,false,false,true,false)=="same role")match="same role";
+                        }
                         if(match=="no anchor" || match=="limit")continue;
                         if(match=="review" && !settings.Automatic)
                         {
                             Row(id,label,"review only",prefix+rack.Key+" x"+rack.Count);
                             continue;
                         }
-                        choices.Add(new RackChoice{Rack=rack,Approved=permit,Reason=match=="review"?"auto fit":match});
+                        choices.Add(new RackChoice{Rack=rack,Approved=permit,Requested=alias,
+                            Reason=(alias?"compatibility / ":"")+(match=="review"?"auto fit":match)});
                     }
                     foreach(var item in Ranked(choices))
                     {

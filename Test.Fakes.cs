@@ -76,7 +76,7 @@ public class WeaponManager:UnityEngine.Object
 }
 public class Aircraft:UnityEngine.Object {public PowerSupply supply=new PowerSupply(); public PowerSupply GetPowerSupply(){return supply;} public AircraftDefinition definition; public WeaponManager weaponManager;}
 public class WeaponInfo:UnityEngine.Object
-{public string weaponName,shortName,description;public UnityEngine.GameObject weaponIcon,weaponPrefab;
+{public float costPerRound;public string weaponName,shortName,description;public UnityEngine.GameObject weaponIcon,weaponPrefab;
     public bool nuclear,strategic,cargo,troops,sling,gun,energy,jammer,jato,mountedUnit,hideInDisplay,bomb,glideBomb,missile;}
 public class WeaponMount:UnityEngine.Object,INetworkDefinition
 {
@@ -86,7 +86,8 @@ public class WeaponMount:UnityEngine.Object,INetworkDefinition
     public WeaponInfo info=new WeaponInfo();
     public UnityEngine.GameObject prefab=new UnityEngine.GameObject();
     public int ammo;
-    public float mass;
+    public float mass,emptyCost,drag,RCS,emptyMass,emptyRCS,emptyDrag;
+    public bool missileBay,GearSafety,GroundSafety;
     public bool IsAllowed(bool b){return !disabled;}
 }
 public class Hardpoint

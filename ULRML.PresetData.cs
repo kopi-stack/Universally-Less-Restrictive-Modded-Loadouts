@@ -89,6 +89,38 @@ namespace ULRML
     {
         const string Header="ULRML presets v1";
         readonly string path;
+        string[] aliasSnapshot;
+        Dictionary<string,string> aliases=new Dictionary<string,string>(StringComparer.Ordinal);
+        internal string Label(Preset p)
+        {
+            string label;
+            return p.Legacy && aliases.Count>0 && aliases.TryGetValue(HiddenKey(p),out label)?label:p.Name;
+        }
+        internal void Rename(Preset p,string name)
+        {
+            name=(name??"").Trim();
+            if(!Preset.ValidName(name) || p==null)throw new InvalidOperationException("Enter a valid name of 1-40 characters.");
+            if(!p.Legacy)
+            {
+                var copy=Preset.Decode(p.Encode());
+                copy.Name=name;
+                Commit(p,copy);
+                return;
+            }
+            List<Preset> rows;
+            if(!imported.TryGetValue(p.Aircraft,out rows) || !rows.Contains(p))
+                throw new InvalidOperationException("Preset no longer available.");
+            if(rows.Any(other=>other!=p && other.Source==p.Source && String.Equals(Label(other),name,StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Name already used in "+p.Source+".");
+            // The original source identity is still used for hide, delete and reload.
+            var changed=new Dictionary<string,string>(aliases,StringComparer.Ordinal);
+            string key=HiddenKey(p);
+            if(name==p.Name)changed.Remove(key);else changed[key]=name;
+            var lines=changed.OrderBy(x=>x.Key,StringComparer.Ordinal)
+                .Select(x=>Uri.EscapeDataString(x.Key)+"\t"+Uri.EscapeDataString(x.Value)).ToArray();
+            WriteSnapshot(path+".names",lines,aliasSnapshot);
+            aliases=changed;aliasSnapshot=lines;
+        }
         List<Preset> local=new List<Preset>();
         readonly Dictionary<string,List<Preset>> imported=new Dictionary<string,List<Preset>>(StringComparer.Ordinal);
         string[] snapshot,hiddenSnapshot;
@@ -136,6 +168,17 @@ namespace ULRML
         internal PresetBook(string file)
         {
             path=file;
+            if(File.Exists(file+".names"))
+            {
+                aliasSnapshot=File.ReadAllLines(file+".names");
+                foreach(string line in aliasSnapshot)
+                {
+                    string[] parts=line.Split('\t');
+                    if(parts.Length!=2)continue;
+                    string label=Uri.UnescapeDataString(parts[1]);
+                    if(Preset.ValidName(label))aliases[Uri.UnescapeDataString(parts[0])]=label;
+                }
+            }
             deletedPath=file+".deleted";
             if(File.Exists(deletedPath))
             {

@@ -20,7 +20,7 @@ namespace ULRML
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
-        internal const string Release="0.4.9";
+        internal const string Release="0.5.0";
         const string Id="ulrml.loadouts";
         const string Cap="P220_capPack", Internal="Aryx_SmallJammingPod_Internal",
             External="Aryx_SmallJammingPod", Full="JammingPod1";
@@ -481,10 +481,12 @@ namespace ULRML
             int count=0;
             var list=book.aircraft.Where(d=>d && !String.IsNullOrEmpty(d.jsonKey)).Distinct()
                 .OrderBy(d=>d.jsonKey,StringComparer.Ordinal).ToList();
+            compatibility.Resolve(list.Select(d=>d.jsonKey),Row);
             var duplicate=new HashSet<string>(list.GroupBy(d=>d.jsonKey).Where(g=>g.Count()>1).Select(g=>g.Key));
             var seen=new HashSet<HardpointSet>();var shared=new HashSet<HardpointSet>();
             foreach(var d in list)
             {
+                if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
                 try
                 {
                     var ac=Plane(d);
@@ -497,7 +499,11 @@ namespace ULRML
             foreach(var set in seen)if(set.weaponOptions!=null)scannedOptions[set]=set.weaponOptions.ToArray();
             yield return null;
             if(CatalogueStale())yield break;
-            var catalogue=Catalogue(list,duplicate,shared);
+            var pool=new Dictionary<string,Store>(StringComparer.Ordinal);
+            var donors=CollectDonors(list,duplicate,shared,pool);
+            while(donors.MoveNext())yield return null;
+            if(CatalogueStale())yield break;
+            var catalogue=pool.Values.OrderBy(x=>x.Key,StringComparer.Ordinal).ToLookup(x=>x.Inside);
             yield return null;
             frame.Restart();
             bool auto=Config.SaveOnConfigSet;

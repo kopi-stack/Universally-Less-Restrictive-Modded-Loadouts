@@ -166,14 +166,15 @@ namespace ULRML.Fit
                 return false;
             entry = Library.Find(SetOf(selector));
             options = Options?.GetValue(selector) as IList;
-            return entry != null && options!=null && options.Count == dropdown.options.Count;
+            return options!=null && options.Count == dropdown.options.Count;
         }
 
         // Weapons hidden the last time the list was open leave now, except one that is in use.
-        private static void Prefix(TMP_Dropdown __instance)
+        private static void Prefix(TMP_Dropdown __instance,out bool __state)
         {
+            __state=__instance.IsExpanded;
             // Clicking the scroll bar of an open list "shows" the same list again, and its lines have to keep matching the options.
-            if (__instance.IsExpanded || Plugin.ShowHidden.Value || !TryGet(__instance, out Entry entry, out IList options))
+            if (__instance.IsExpanded || Plugin.ShowHidden.Value || !TryGet(__instance, out Entry entry, out IList options) || entry==null)
                 return;
             int selected = __instance.value;
             for (int i = options.Count - 1; i >= 0; i--)
@@ -192,30 +193,38 @@ namespace ULRML.Fit
 
         // Before the list is fitted to the names, which are a bit wider with the button.
         [HarmonyPriority(Priority.High)]
-        private static void Postfix(TMP_Dropdown __instance)
+        private static void Postfix(TMP_Dropdown __instance,bool __state)
         {
-            if(!Library.Offered || !TryGet(__instance, out Entry entry, out IList options, out WeaponSelector selector))return;
+            if(__state || !TryGet(__instance, out Entry entry, out IList options, out WeaponSelector selector))return;
             Transform list = __instance.transform.Find("Dropdown List");
             if (list == null || options == null || options.Count != __instance.options.Count)
                 return;
-            Neighbours around = Plugin.BlockTouching.Value ? Neighbours.Of(selector) : null;
+            if(entry==null && !Plugin.CapacityHints && !Plugin.HideDuplicates)return;
+            Neighbours around = entry!=null && Plugin.BlockTouching.Value ? Neighbours.Of(selector) : null;
+            var toggles=new Toggle[options.Count];
+            var mounts=new WeaponMount[options.Count];
+            var addedRows=new bool[options.Count];
             var capacities = Plugin.CapacityHints ? Picker.Capacities(options.Cast<object>().Select(MountOf)) : null;
             foreach (Toggle item in list.GetComponentsInChildren<Toggle>())
             {
                 // The game's dropdowns name their items "Item 3: AGM-48".
                 string[] name = item.name.Split(' ', ':');
-                if (name.Length < 2 || name[0] != "Item" || !int.TryParse(name[1], out int index) || index >= options.Count
-                    || !(MountOf(options[index]) is WeaponMount mount) || item.transform.Find("Hide") != null || item.transform.Find("Blocked") != null)
-                    continue;
+                if (name.Length < 2 || name[0] != "Item" || !int.TryParse(name[1], out int index) ||
+                    index<0 || index>=options.Count)continue;
+                toggles[index]=item;
+                if(!(MountOf(options[index]) is WeaponMount mount))continue;
+                mounts[index]=mount;
                 bool added = entry != null && entry.addedSet.Contains(mount);
-                if(added && Plugin.CapacityHints)
+                addedRows[index]=added;
+                if(Plugin.CapacityHints)
                 {
                     var label=item.GetComponentInChildren<TMP_Text>();
                     capacities.TryGetValue(Picker.Family(mount),out int max);
-                    if(label!=null && max>1 && !label.text.Contains("  [max "))
+                    if(label!=null)
                     {
-                        label.text+="  [max "+max+"]";
-                        label.gameObject.AddComponent<HintMount>().mount=mount;
+                        if(max>1 && !label.text.Contains("  [max "))label.text+="  [max "+max+"]";
+                        var hint=label.GetComponent<HintMount>() ?? label.gameObject.AddComponent<HintMount>();
+                        hint.mount=mount;hint.maximum=max;
                     }
                 }
                 float button = added ? ((RectTransform)item.transform).rect.height + 2 : 0;
@@ -224,6 +233,41 @@ namespace ULRML.Fit
                     Block(item, place, button,entry.warnOnly);
                 if (added)
                     AddButton(item, entry, mount);
+            }
+            if(Plugin.HideDuplicates && toggles.Length>1 && toggles.All(t=>t))
+                FoldRows(toggles,mounts,addedRows,__instance.value);
+        }
+
+        // TMP indexes by sibling position. Keep all children and both backing lists intact.
+        static void FoldRows(Toggle[] rows,WeaponMount[] mounts,bool[] added,int selected)
+        {
+            var content=rows[0].transform.parent as RectTransform;
+            if(!content || rows.Any(t=>t.transform.parent!=content))return;
+            bool[] hide=Picker.Duplicates(mounts,selected,rows.Select(t=>t.interactable).ToArray(),added);
+            if(!hide.Any(x=>x))return;
+            var visible=new List<Toggle>();
+            float removed=0;
+            for(int i=rows.Length-1;i>=0;i--)
+            {
+                var rect=(RectTransform)rows[i].transform;
+                if(hide[i])
+                {
+                    rows[i].gameObject.SetActive(false);
+                    removed+=rect.rect.height;
+                }
+                else
+                {
+                    rect.anchoredPosition-=new Vector2(0,removed);
+                    if(rows[i].interactable)visible.Add(rows[i]);
+                }
+            }
+            content.sizeDelta-=new Vector2(0,removed);
+            for(int i=0;i<visible.Count;i++)
+            {
+                var nav=visible[i].navigation;
+                nav.selectOnUp=nav.selectOnLeft=i+1<visible.Count?visible[i+1]:null;
+                nav.selectOnDown=nav.selectOnRight=i>0?visible[i-1]:null;
+                visible[i].navigation=nav;
             }
         }
 

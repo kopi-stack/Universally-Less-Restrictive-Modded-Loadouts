@@ -13,7 +13,7 @@ namespace ULRML
     {
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> AiUsesAdded,ShowHidden,BlockTouching;
-        internal static bool CapacityHints;
+        internal static bool CapacityHints,HideDuplicates;
         internal static bool Strict => active && !active.audit && active.strictNetwork && !active.quitting;
         internal static bool RequiresPeers => Strict && active.hostOptIn;
         internal static string CurrentPlan => Strict && !active.dirty && !active.pending && active.fitting==null ? active.signature : null;
@@ -33,6 +33,11 @@ namespace ULRML
         }
         partial void RegisterSources()
         {
+            if(Switch("Compatibility","AircraftAliases",true,"Check unique aircraft ID spelling changes on Blueprinter weapon requests. Only eligible donors on the requested station are considered."))
+            {
+                try{Hook(typeof(Blueprinter.Ops.OpAddWeaponToHardpointHandler),"Handle",null,"ObserveRequests",null);}
+                catch(Exception ex){Warn("Aircraft alias support unavailable: "+ex.Message);}
+            }
             try{Hook(typeof(Blueprinter.Ops.EncyclopediaLoader),"Collect","BeforeCollect","AfterCollect",null);}
             catch(Exception e){Warn("Using runtime geometry stamps only: "+e.Message);}
         }
@@ -45,7 +50,8 @@ namespace ULRML
             AiUsesAdded=Config.Bind("Matching","AllowAI",false,"Allow computer-controlled aircraft to use compatible new weapons.");
             ShowHidden=Config.Bind("NativeMenu","ShowHidden",false,"Show hidden weapons with a restore button.");
             BlockTouching=Config.Bind("NativeMenu","BlockTouching",true,"Block additions that intersect another store. Requires a graphics device.");
-            CapacityHints=Switch("NativeMenu","CapacityHints",true,"Add the largest listed quantity to additional choices in the native dropdown.");
+            HideDuplicates=Switch("NativeMenu","HideDuplicatePayloads",true,"Collapse duplicate payload rows in the dropdown without removing preset or network IDs.");
+            CapacityHints=Switch("NativeMenu","CapacityHints",true,"Add the largest listed quantity to hover descriptions and native dropdown choices.");
         }
         partial void StartRuntime()
         {
@@ -69,8 +75,9 @@ namespace ULRML
                 try {Hook(typeof(MessageUI),"LateUpdate","BeginChatPoll",null,"EndChatPoll");}
                 catch(Exception ex){Warn("Preset chat focus protection unavailable: "+ex.Message);}
             }
-            if(Switch("NativeMenu","SafeTooltips",true,"Use text for incomplete projectile tooltips."))
-                Hook(typeof(AircraftSelectionMenu),"DisplayInfo","SafeDisplay","Description",null);
+            bool safe=Switch("NativeMenu","SafeTooltips",true,"Use text for incomplete projectile tooltips.");
+            if(safe || CapacityHints)
+                Hook(typeof(AircraftSelectionMenu),"DisplayInfo",safe?"SafeDisplay":null,"Description",null);
             if(strictNetwork)Logger.LogWarning("Matching peer check enabled. Enabled hosts require matching plans before joining.");
         }
         partial void StopRuntime(){if(panel)Destroy(panel);Fit.Library.Reset();Fit.Saved.ClearSources();}
@@ -84,7 +91,9 @@ namespace ULRML
             try
             {
                 var text=ReadField<TMP_Text>(__instance,"info");
-                if(text && Picker.Blank(text.text))text.text=Picker.Describe(__0);
+                if(!text)return;
+                int max=CapacityHints && currentHint && currentHint.mount==__0 ? currentHint.maximum : 0;
+                if(max>0 || Picker.Blank(text.text))text.text=Picker.WithCapacity(__0,max,text.text);
             }
             catch(Exception e){active.Warn("Description fallback: "+e.Message);}
         }

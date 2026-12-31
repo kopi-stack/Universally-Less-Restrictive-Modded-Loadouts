@@ -1,12 +1,17 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.4.9** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Pre-release
+**ULRML 0.5.0 local test** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Test build
 
-[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.9.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
+[Previous 0.4.9 DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.9.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
 
 ULRML lets compatible aircraft use more of the racks already installed in your game. Pick a weapon in the standard hangar, compare quantities for each mount and save a loadout for that aircraft. ULRML checks station limits and physical fit. It cannot guarantee that every combination will clear the airframe in flight.
 
 ## What changed
+
+- Check uniquely renamed aircraft targets from older Blueprinter packs. Recognise conventional SAM Radar1 and Radar2 racks when legacy SAM sharing is enabled.
+- Select **Edit** and **Rename** to change a preset name without capturing the current aircraft. Imported names stay local.
+- Read maximum quantities in the native hover description and hide equivalent payload rows without removing any rack IDs.
+- Spread donor scanning across frames. See [settings and limitations](GUIDE.md#changes-in-050).
 
 ULRML saves weapon dimensions and fit results for each aircraft. Unchanged combinations skip detailed mesh checks on later launches. The game still needs to load its catalogue. Keep the old fit cache through your first session so late-loading packs can use it too. Compare the scan counters over two identical launches. See [cache behaviour and recovery](GUIDE.md#reports-and-cache).
 
@@ -42,6 +47,6 @@ Earlier builds are available for groups that need to stay on the same version.
 
 ## Source and credits
 
-See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The manifest includes the release URL and SHA-256 checksum. This pre-release has passed offline checks. In-game validation is still needed.
+See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The test manifest records the SHA-256 checksum. There is no public 0.5.0 download yet. This test build has passed offline checks. In-game validation is still needed.
 
 This AI-assisted mod adapts fitting, menu, AI, caching and multiplayer code from [Echocean20/MoreLoadouts v1.6.0](https://github.com/Echocean20/MoreLoadouts/tree/v1.6.0). Its [MIT notice](Fitting/LICENSE) is also embedded in the DLL. Cargo Manager Plus inspired the panel styling. The preset reader supports Legacy and Spiny files. [Third-party notices](THIRD_PARTY_NOTICES.md)

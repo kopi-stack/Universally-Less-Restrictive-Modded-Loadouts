@@ -287,6 +287,104 @@ class Test
         Check(Status().StartsWith("INACTIVE"),"dedicated stop restores session");
         Call("OnDestroy");
     }
+    static void SamIntegrationTests()
+    {
+        FakeSession.Host();
+        book=Encyclopedia.i=new Encyclopedia();
+        Encyclopedia.WeaponLookup.Clear();
+        var anchor=Store("aam_stock",500,false);anchor.info.missile=true;anchor.ammo=1;
+        var sam=Store("air_tyen_SAM_Radar1_single",300,false);sam.info.missile=true;sam.ammo=1;
+        var donor=Station("Wing pylon",sam);
+        var target=Station("Wing pylon",anchor);
+        var other=Station("Wing pylon",anchor);
+        var light=Station("Wing pylon",anchor);light.massLimit=200;
+        Make("Donor",donor);Make("F4E_Phantom",target,other,light);
+        for(int pass=0;pass<4;pass++)
+        {
+            p=new Plugin();
+            p.Config.Settings["Session/EnableWhenHosting"]=true;
+            p.Config.Settings["Matching/IncludeLegacySAMs"]=pass!=0;
+            p.Config.Settings["Aircraft.F4E_Phantom/TryPhantom"]=pass!=1;
+            if(pass==2)p.Config.Settings["Aircraft.F4E_Phantom/Block"]="0:"+sam.jsonKey;
+            Call("Awake");
+            Call("AddedWeapon",book,sam);
+            var routes=(Compatibility)typeof(Plugin).GetField("compatibility",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(p);
+            routes.Record("F4EPhantom",new[]{0,2},sam.jsonKey);
+            Call("Refresh",true);
+            Check(target.weaponOptions.Contains(sam)==(pass==3),"SAM alias honours pack opt-in, Phantom guard and block list, case "+pass);
+            Check(!other.weaponOptions.Contains(sam) && !light.weaponOptions.Contains(sam),"alias respects station and mass, case "+pass);
+            Call("OnDestroy");
+        }
+        Check(target.weaponOptions.SequenceEqual(new[]{anchor}) && donor.weaponOptions.SequenceEqual(new[]{sam}),"alias shutdown restores original racks");
+    }
+    static void UpdateTests()
+    {
+        var aliases=new Compatibility();
+        var warnings=new List<string>();
+        Action<string,string,string,string> log=(category,oldKey,status,details)=>warnings.Add(status);
+        aliases.Record("F4EPhantom",new[]{2,-1,2},"sam");
+        aliases.Record("Absent",new[]{1},"w");
+        aliases.Resolve(new[]{"F4E_Phantom"},log);
+        Check(aliases.At("F4E_Phantom",2).SetEquals(new[]{"sam"}) && aliases.At("F4E_Phantom",1)==null,
+            "recover only named station and mount");
+        Check(aliases.At("F4E_Phantom",-1)==null && warnings.Contains("absent aircraft"),"skip invalid and absent targets");
+        aliases.Resolve(new[]{"F4E_Phantom","F4E-Phantom"},log);
+        Check(aliases.At("F4E_Phantom",2)==null && warnings.Contains("ambiguous aircraft"),"drop ambiguous aliases after a pack change");
+        aliases.Resolve(new[]{"F4EPhantom","F4E_Phantom"},log);
+        Check(aliases.At("F4E_Phantom",2)==null && aliases.At("F4EPhantom",2)==null,"leave exact requests to Blueprinter");
+        var sam=new WeaponMount{jsonKey="air_tyen_SAM_Radar1_single",mass=350,ammo=1};
+        sam.info.missile=true;
+        Check(Plugin.Describe(sam,false).Kind=="air","recognise SAM Radar1 missile");
+        sam.jsonKey="air_tyen_SAM_Radar2_double_internal";sam.ammo=2;
+        Check(Plugin.Describe(sam,true)!=null,"recognise SAM Radar2 internal missile");
+        sam.radar=true;Check(Plugin.Describe(sam,true)==null,"never borrow radar hardware");sam.radar=false;
+        sam.info.nuclear=true;Check(Plugin.Describe(sam,true)==null,"never borrow nuclear missile");sam.info.nuclear=false;
+        sam.ammo=1;Check(Plugin.Describe(sam,true)==null,"mismatched SAM rack count rejected");
+        sam.jsonKey="air_tyen_SAM_Radar2nuke_single";
+        Check(Plugin.Describe(sam,false)==null,"nuclear ID rejected even without flag");
+        sam.jsonKey="other_radar_single";Check(Plugin.Describe(sam,false)==null,"unknown radar ID stays excluded");
+
+        var a=new WeaponMount{mountName="AGM-76 Axaltl x 3",ammo=3,mass=240,jsonKey="one"};
+        a.info.missile=true;
+        var b=new WeaponMount{mountName=a.mountName,ammo=3,mass=240,jsonKey="two",info=a.info};
+        var rows=new[]{a,b,null};var on=new[]{true,true,true};var added=new[]{true,false,false};
+        Check(Picker.Duplicates(rows,2,on,added).SequenceEqual(new[]{true,false,false}),"prefer native option and retain empty row");
+        Check(Picker.Duplicates(rows,0,on,added).SequenceEqual(new[]{false,true,false}),"preserve equipped option");
+        Check(Picker.Duplicates(rows,2,new[]{true,false,true},added)[1],"prefer usable duplicate");
+        b.mass=245;Check(!Picker.Duplicates(rows,2,on,added).Any(h=>h),"different mass retained");b.mass=240;
+        b.ammo=2;Check(!Picker.Duplicates(rows,2,on,added).Any(h=>h),"different count retained");b.ammo=3;
+        b.info=new WeaponInfo{missile=true};
+        Check(!Picker.Duplicates(rows,2,on,added).Any(h=>h),"different projectile retained");
+        Check(rows[1]==b && b.jsonKey=="two","folding cannot change preset IDs");
+        var text=Picker.WithCapacity(a,6,"Author text");
+        Check(text.Contains("Max 6 per mount") && text.EndsWith("Author text"),"maximum and native description");
+        Check(Picker.WithCapacity(a,6,text)==text && Picker.WithCapacity(a,0,"n/a").Length>4,"avoid duplicate hint and fill blank description");
+        var file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-results",Guid.NewGuid().ToString("N")+".tsv");
+        var data=new PresetBook(file);
+        var local=new Preset{Name="Original",Aircraft="A",Layout="2",Keys=new[]{"two",""},Fuel=.7f,Livery="blue"};
+        data.Commit(null,local);data.Rename(local," New name ");
+        var check=new PresetBook(file);
+        var renamed=check.Find("A","New name");
+        Check(renamed!=null && renamed.SameLoad(local) && renamed.Layout==local.Layout && check.Find("A","Original")==null,
+            "rename persists payload, livery, fuel and layout");
+        bool caught=false;
+        try{data.Rename(local,"Stale");}catch(InvalidOperationException){caught=true;}
+        Check(caught,"reject stale rename");
+        var next=Preset.Decode(local.Encode());check.Commit(null,next);
+        caught=false;try{check.Rename(next,"new NAME");}catch(InvalidOperationException){caught=true;}
+        Check(caught && check.Find("A","Original")==next,"reject name collision without replacing either save");
+        var lines=new[]{"[Aircraft:B:DEFAULT]","Saved = true","Fuel = 0.25","Hardpoint_0 = sam"};
+        var legacy=lines.Select(x=>x.Replace("0.25","0.42")).ToArray();
+        check.Import(lines,"Spiny");check.Import(legacy,"Legacy");
+        var foreign=check.For("A2","B").First();
+        check.Rename(foreign,"Sam / patrol");
+        var again=new PresetBook(file);again.Import(lines,"Spiny");again.Import(legacy,"Legacy");
+        var imported=again.For("A2","B").ToArray();
+        Check(again.Label(imported[0])=="Sam / patrol" && again.Label(imported[1])=="DEFAULT","import aliases persist per source");
+        Check(imported[0].Name=="DEFAULT" && imported[0].SameLoad(foreign),"rename keeps imported source identity");
+        again.SetHidden(imported[0],true);again.Rename(imported[0],"DEFAULT");
+        Check(again.IsHidden(imported[0]) && again.Label(imported[0])=="DEFAULT","reset alias preserves hidden state");
+    }
     static void PickerTests()
     {
         var one=new WeaponMount{jsonKey="A1",mountName="AIM-9X",ammo=1,mass=70};
@@ -446,6 +544,7 @@ class Test
     static void Main(string[] args)
     {
         ProfileTests.Run();
+        UpdateTests();
         PickerTests();
         PresetTests();
         RackTests();
@@ -529,7 +628,7 @@ class Test
         Check(!Plugin.Fits(large,x,120,true) && Plugin.Fits(large,x,120,false),"optional mass reference");
         x.massLimit=50;Check(!Plugin.Fits(large,x,120,false),"group limit even without reference mass");
         RackAndSessionTests();
-        ExtendedTests();NewPolicyTests();
+        ExtendedTests();NewPolicyTests();SamIntegrationTests();
         Console.WriteLine(count+" checks passed.");
         if(args.Length>0)
         {

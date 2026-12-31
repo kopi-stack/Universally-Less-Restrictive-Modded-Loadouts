@@ -1,8 +1,24 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.4.9 | Nuclear Option 0.35.4 | Experimental build**
+**ULRML 0.5.0 | Nuclear Option 0.35.4 | Experimental build**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
+
+## Changes in 0.5.0
+
+### Older packs
+
+**[Compatibility] AircraftAliases** defaults to true. ULRML observes Blueprinter hardpoint requests during loading. If a requested aircraft ID is absent, it looks for one installed ID differing only in case, spaces, hyphens or underscores. Exact names stay with Blueprinter. ULRML skips missing or ambiguous names and records them under **#compat** in Compatibility.tsv. Matching by spelling cannot guarantee that stations kept their original numbering.
+
+A recovered request gives an existing donor rack priority within its role on the specified station. Balanced can use a same-role example for this request under normal mass and quantity limits. User exclusions, aircraft switches, existing fit policy and the per-group limit still apply. An alias in the report is a candidate. Look for **compatibility /** on the station row and check Session.txt to confirm the plan activated. This feature does not modify other packs, silence warnings, repair broken plugin code or substitute a different aircraft.
+
+**SAMs for Aircraft 0.3.3**. Keep **[Matching] IncludeLegacySAMs** enabled if you want ULRML to borrow these racks. It remains off on fresh installations. The conventional Radar1 and Radar2 missile racks can now be identified separately from radar equipment. Nuclear variants stay excluded from sharing. The example F4EPhantom can resolve to F4E_Phantom. **[Aircraft.F4E_Phantom] TryPhantom** remains off by default because the aircraft can reject a loadout at spawn. Test changes in a private mission first.
+
+### Presets and payloads
+
+Select **Edit** on a visible row, change the pre-filled name and choose **Rename**. The cross cancels. Editing a local name preserves the stored payload, layout, fuel and livery even if the current preview is different. Legacy and Spiny labels are local aliases in **Presets.tsv.names**. The source file stays untouched. A changed imported loadout can appear under its original name again. Use the original name to remove an alias.
+
+**[NativeMenu] CapacityHints** shows the largest listed count per mount at the top of the native hover description, including original choices. **HideDuplicatePayloads** defaults on. It collapses equivalent dropdown rows while retaining the underlying IDs for saved selections. Different mass, ammo, projectile or delivery details can justify multiple rows with similar labels. Turn the switch off and restart to inspect every row. Maximum quantities describe listed options and do not guarantee clearance beside another loaded station.
 
 ## Changes in 0.4.9
 
@@ -55,7 +71,7 @@ The first hangar opening reads **com.nikkorap.loadoutpresets.cfg** and **com.nik
 
 Local saves use **BepInEx/config/ULRML/Presets.tsv** with a previous-version **.bak** on replacement. Local entries use the aircraft ID and a layout check. Avoid editing the file while the game runs. The presets and UI preferences stay local. Keep the same ULRML version, aircraft, weapons and matching rules on multiplayer peers.
 
-The **[NativeMenu]** switches **PayloadCard**, **PresetPanel** and **ReadLegacyPresets** default to true. Restart to apply changes. The list reuses six row objects regardless of preset count. Capacity tables are calculated by station when needed. Presets are read once per session and written only on explicit save or deletion.
+The **[NativeMenu]** switches **PayloadCard**, **PresetPanel** and **ReadLegacyPresets** default to true. Restart to apply changes. The list reuses six row objects regardless of preset count. Capacity tables are calculated by station when needed. Presets are read once per session and written only for explicit preset changes.
 
 ## Native weapon list
 

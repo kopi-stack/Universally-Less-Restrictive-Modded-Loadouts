@@ -55,6 +55,50 @@ namespace ULRML
             return Kind(w)+"  /  "+First(w.mountName,Name(w))+(w.mass>0 ? "  /  "+w.mass.ToString("0.#")+" kg" : "")+
                 (w.ammo>0 ? "  /  "+w.ammo+" per mount" : "");
         }
+        internal static string WithCapacity(WeaponMount mount,int max,string description)
+        {
+            if(!mount)return description;
+            string body=Blank(description)?Describe(mount):description;
+            if(max<=0)return body;
+            string header="Qty "+Count(mount)+"  /  Max "+Math.Max(Count(mount),max)+" per mount\n";
+            return body.StartsWith(header,StringComparison.Ordinal)?body:header+body;
+        }
+        // Only fold equivalent rows. Keep different rounds, racks and delivery variants accessible.
+        static bool Equivalent(WeaponMount a,WeaponMount b)
+        {
+            if(a==b)return true;
+            if(!a.info || !b.info || a.ammo!=b.ammo || a.mass!=b.mass ||
+                (a.info!=b.info && (!a.info.weaponPrefab || a.info.weaponPrefab!=b.info.weaponPrefab ||
+                    a.info.costPerRound!=b.info.costPerRound || Family(a)!=Family(b))) ||
+                a.missileBay!=b.missileBay || a.emptyCost!=b.emptyCost || a.drag!=b.drag || a.RCS!=b.RCS ||
+                a.emptyMass!=b.emptyMass || a.emptyRCS!=b.emptyRCS || a.emptyDrag!=b.emptyDrag ||
+                a.GearSafety!=b.GearSafety || a.GroundSafety!=b.GroundSafety ||
+                a.Cargo || b.Cargo || a.Troops || b.Troops || a.turret || b.turret ||
+                a.GunAmmo || b.GunAmmo || a.countermeasure || b.countermeasure ||
+                !(a.info.missile || a.info.bomb || a.info.glideBomb))return false;
+            return String.Equals(a.description,b.description,StringComparison.Ordinal) &&
+                String.Equals(a.mountName,b.mountName,StringComparison.OrdinalIgnoreCase);
+        }
+        internal static bool[] Duplicates(WeaponMount[] rows,int selected,bool[] enabled,bool[] added)
+        {
+            var hide=new bool[rows.Length];
+            var seen=new Dictionary<string,List<int>>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<rows.Length;i++)
+            {
+                var w=rows[i];
+                if(!w || String.IsNullOrWhiteSpace(w.mountName))continue;
+                List<int> group;
+                if(!seen.TryGetValue(w.mountName,out group))seen.Add(w.mountName,group=new List<int>());
+                int at=group.FindIndex(j=>Equivalent(rows[j],w));
+                if(at<0){group.Add(i);continue;}
+                int previous=group[at];
+                bool replace=i==selected || (previous!=selected &&
+                    (enabled[previous]!=enabled[i]?enabled[i]:added[previous] && !added[i]));
+                hide[replace?previous:i]=true;
+                if(replace)group[at]=i;
+            }
+            return hide;
+        }
         internal static int Maximum(WeaponMount mount,IEnumerable<WeaponMount> choices)
         {
             if(!mount)return 0;

@@ -20,7 +20,8 @@ namespace ULRML
     {
         Preview preview;
         PresetBook book;
-        Preset undo,recovery;
+        Preset undo,recovery,editing;
+        TMP_Text saveLabel;
         readonly PresetConfirmation confirmation=new PresetConfirmation();
         bool hiddenView;
         int hiddenCount;
@@ -72,6 +73,9 @@ namespace ULRML
         internal void Close()
         {
             CancelRecovery();
+            editing=null;
+            if(saveLabel)saveLabel.text="Save";
+            if(input)input.onFocusSelectAll=true;
             if(root)root.gameObject.SetActive(false);
             if(input && input.isFocused)input.DeactivateInputField();
             confirmation.Clear();
@@ -180,7 +184,7 @@ namespace ULRML
             undoButton.interactable=undo!=null;
             items.Clear();
             var hidden=new List<Preset>();
-            foreach(var p in book.For(preview.Id,preview.Unit).OrderBy(p=>p.Legacy).ThenBy(p=>p.Name,StringComparer.OrdinalIgnoreCase))
+            foreach(var p in book.For(preview.Id,preview.Unit).OrderBy(p=>p.Legacy).ThenBy(p=>book.Label(p),StringComparer.OrdinalIgnoreCase))
                 (book.IsHidden(p)?hidden:items).Add(p);
             hiddenCount=hidden.Count;
             if(hiddenCount==0)hiddenView=false;
@@ -191,6 +195,7 @@ namespace ULRML
         }
         void ToggleHidden()
         {
+            if(editing!=null)EndRename();
             hiddenView=!hiddenView;
             input.SetTextWithoutNotify("");
             Refresh();
@@ -203,7 +208,7 @@ namespace ULRML
             if(book==null || !root)return;
             string search=text.Trim();
             filtered.Clear();
-            foreach(var p in items)if(p.Name.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0)filtered.Add(p);
+            foreach(var p in items)if(book.Label(p).IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0)filtered.Add(p);
             listTitle.text=(hiddenView?"HIDDEN    ":"PRESETS    ")+filtered.Count+" / "+items.Count;
             empty.text=items.Count==0?"No saves for this aircraft":"No matches";
             empty.gameObject.SetActive(filtered.Count==0);
@@ -232,10 +237,36 @@ namespace ULRML
             UpdateActions();
             if(!accepted)
             {
-                string name=p.Legacy?p.Source+" / "+p.Name:p.Name;
+                string name=(p.Legacy?p.Source+" / ":"")+book.Label(p);
                 Message((op=="delete"?"Confirm to delete ":"Press Save again to replace ")+name+" (5s).",true);
             }
             return accepted;
+        }
+        void EditPreset(Preset p)
+        {
+            if(book==null || p==null || hiddenView || !filtered.Contains(p))return;
+            CancelConfirmation();CancelRecovery();
+            editing=p;
+            input.SetTextWithoutNotify(book.Label(p));
+            saveLabel.text="Rename";
+            input.onFocusSelectAll=false;
+            input.Select();
+            input.ActivateInputField();
+            input.MoveTextEnd(false);
+            Message(p.Legacy?"Local name only. × cancels.":"Rename only. × cancels.");
+        }
+        void EndRename()
+        {
+            editing=null;
+            saveLabel.text="Save";
+            input.onFocusSelectAll=true;
+            input.SetTextWithoutNotify("");
+            Refresh();
+        }
+        void ClearName()
+        {
+            if(editing==null){input.text="";return;}
+            EndRename();Message("Rename cancelled.");
         }
         void Save()
         {
@@ -245,6 +276,12 @@ namespace ULRML
             {
                 string name=input.text.Trim();
                 if(!Preset.ValidName(name)){Message("Enter a name of 1–40 characters.",true);return;}
+                if(editing!=null)
+                {
+                    book.Rename(editing,name);
+                    EndRename();Message("Renamed to "+name);
+                    return;
+                }
                 var old=book.Find(preview.Id,name);
                 if(old!=null && !Confirm("replace",old))return;
                 book.Commit(old,preview.Snapshot(name));
@@ -257,6 +294,7 @@ namespace ULRML
         void ChangeVisibility(Preset p)
         {
             if(p==null || !p.Legacy || book==null || !filtered.Contains(p))return;
+            if(editing!=null)EndRename();
             CancelRecovery();
             CancelConfirmation();
             try
@@ -264,26 +302,28 @@ namespace ULRML
                 bool restore=hiddenView;
                 book.SetHidden(p,!restore);
                 Refresh();
-                Message((restore?"Restored ":"Hidden ")+p.Source+" / "+p.Name);
+                Message((restore?"Restored ":"Hidden ")+p.Source+" / "+book.Label(p));
             }
             catch(Exception e){Message(e.Message,true);}
         }
         void DeletePreset(Preset p)
         {
             if(p==null || book==null || !filtered.Contains(p))return;
+            if(editing!=null)EndRename();
             CancelRecovery();
             if(!Confirm("delete",p))return;
             try
             {
                 book.Delete(p);
                 Refresh();
-                Message("Deleted "+(p.Legacy?p.Source+" / ":"")+p.Name);
+                Message("Deleted "+(p.Legacy?p.Source+" / ":"")+book.Label(p));
             }
             catch(Exception e){Message(e.Message,true);}
         }
         void Load(Preset p,int[] keep=null)
         {
             if(p==null || preview==null || applying || (hiddenView && p!=undo))return;
+            if(editing!=null)EndRename();
             CancelRecovery();
             CancelConfirmation();
             try
@@ -293,7 +333,7 @@ namespace ULRML
                 string note=preview.Apply(p,keep);
                 undo=p==undo?null:current;
                 undoButton.interactable=undo!=null;
-                Message(note);
+                Message(note=="Loaded "+p.Name?"Loaded "+book.Label(p):note);
             }
             catch(MissingStores gap)
             {

@@ -28,7 +28,7 @@ namespace ULRML
         {
             internal RectTransform rect;
             internal TMP_Text name,meta,deleteLabel,visibilityLabel;
-            internal Button delete,visibility,load;
+            internal Button delete,visibility,load,edit;
             internal Preset preset;
         }
         readonly CellRow[] pool=new CellRow[Visible+1];
@@ -162,9 +162,10 @@ namespace ULRML
             input.selectionColor=new Color(.30f,.62f,.40f,.45f);
             input.onSelect.AddListener(_=>activatedFrame=Time.frameCount);
             input.onEndEdit.AddListener(_=>{activatedFrame=-1;endedFrame=Time.frameCount;});
-            input.onValueChanged.AddListener(Filter);
-            ButtonAt(controls,"×",219,30,31,28,Box,()=>input.text="");
-            ButtonAt(controls,"Save",255,30,75,28,Green,Save);
+            input.onValueChanged.AddListener(valueText=>{if(editing==null)Filter(valueText);});
+            ButtonAt(controls,"×",219,30,31,28,Box,ClearName);
+            saveLabel=ButtonAt(controls,"Save",255,30,75,28,Green,Save).GetComponentInChildren<TMP_Text>(true);
+            saveLabel.fontSize=14;
             list=Scroller(controls,"Saved loadouts",0,64,330,Visible*RowHeight);
             listThumb=Indicator(list);
             empty=Text(list.viewport,"",0,4,330,30,14,Dim,TextAlignmentOptions.Midline);
@@ -175,6 +176,8 @@ namespace ULRML
                 row.load=ButtonAt(row.rect,"",0,0,254,RowHeight-2,i%2==0?Row:Alt,()=>Load(row.preset));
                 row.name=Text((RectTransform)row.load.transform,"",7,0,174,19,15,Ink);
                 row.meta=Text((RectTransform)row.load.transform,"",7,18,174,15,12,Dim);
+                row.edit=ButtonAt(row.rect,"Edit",140,2,46,30,Box,()=>EditPreset(row.preset));
+                row.edit.GetComponentInChildren<TMP_Text>(true).fontSize=13;
                 row.visibility=ButtonAt(row.rect,"Hide",190,2,64,30,Box,()=>ChangeVisibility(row.preset));
                 row.visibilityLabel=row.visibility.GetComponentInChildren<TMP_Text>(true);
                 row.visibilityLabel.fontSize=13;
@@ -211,10 +214,13 @@ namespace ULRML
                 row.preset=entry;
                 if(entry==null)continue;
                 row.load.interactable=!hiddenView;
-                float width=entry.Legacy?186:254;
+                float width=entry.Legacy && !hiddenView?136:186;
+                row.edit.gameObject.SetActive(!hiddenView);
+                ((RectTransform)row.edit.transform).anchoredPosition=new Vector2(width+4,-2);
+                row.meta.rectTransform.sizeDelta=new Vector2(width-12,15);
                 ((RectTransform)row.load.transform).sizeDelta=new Vector2(width,RowHeight-2);
                 row.name.rectTransform.sizeDelta=new Vector2(width-12,19);
-                row.name.text=entry.Name;
+                row.name.text=book.Label(entry);
                 string fuel=Mathf.RoundToInt(entry.Fuel*100)+"%";
                 row.meta.text=(entry.Legacy?entry.Source:"Local")+"   /   "+fuel;
                 row.visibility.gameObject.SetActive(entry.Legacy);
