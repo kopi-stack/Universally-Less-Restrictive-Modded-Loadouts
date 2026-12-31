@@ -49,17 +49,17 @@ namespace ULRML
             if(!serviceEnabled) return;
             try
             {
-                bool toggle=Input.GetKeyDown(KeyCode.X) && !InputFieldChecker.InsideInputField &&
-                    (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
-                    (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+                bool typing=InputFieldChecker.InsideInputField;
+                bool toggle=!typing && Pressed(toggleService.Value);
                 if(bay==null && !toggle) return;
-                if(bay!=null && (toggle || Input.GetKeyDown(KeyCode.Escape) || !Application.isFocused))
+                if(bay!=null && (toggle || (!typing && Pressed(cancelService.Value)) || !Application.isFocused))
                 {CloseService("Service cancelled.");return;}
                 string reason=HostCheck(out var a);
                 if(reason!=null){CloseService(reason);return;}
                 if(bay==null)
                 {
-                    var opened=new ServiceBay(a);
+                    var opened=new ServiceBay(a,serviceArea.Value,parkingSpeed.Value,parkingTolerance.Value,
+                        serviceTime.Value,serviceScale.Value);
                     reason=opened.Check(true);
                     if(reason!=null){CloseService(reason);return;}
                     var data=ReadPresets(out var note);
@@ -71,6 +71,11 @@ namespace ULRML
                 if(a!=bay.Plane){CloseService("Aircraft changed.");return;}
                 reason=bay.Check(false);
                 if(reason!=null){CloseService(reason);return;}
+                if(!toggle && !typing && bay.FinishAt<=0)
+                {
+                    if(Pressed(quickRearm.Value))bay.SelectRearm();
+                    else if(Pressed(quickPresets.Value))bay.SelectPresets();
+                }
                 Cursor.lockState=CursorLockMode.None;
                 Cursor.visible=true;
                 if(bay.FinishAt>0 && Time.time>=bay.FinishAt)
@@ -105,6 +110,13 @@ namespace ULRML
             Rearmer supplier;
             GlobalPosition origin;
             Airbase field;
+            bool usingBase;
+            // Airbase loadouts use the game's allocation settlement. Only mobile
+            // service has an individual Rearmer inventory to debit.
+            float? AvailableStock => usingBase ? (float?)null : (supplier?supplier.Capacity:0f);
+            readonly ServiceArea area;
+            readonly float maxSpeed,moveLimit;
+            readonly int timePercent,windowPercent;
             string layout,notice,stagingError;
             PresetBook book;
             Preset[] saved;
@@ -113,8 +125,11 @@ namespace ULRML
             static string Money(float amount) => amount.ToString("#,0.##");
             Quote displayed,accepted;
 
-            internal ServiceBay(Aircraft a)
+            internal ServiceBay(Aircraft a,ServiceArea area=ServiceArea.AirbaseOrPoint,
+                float speed=1f,float tolerance=0.5f,int duration=100,int scale=0)
             {
+                this.area=area;
+                maxSpeed=speed;moveLimit=tolerance;timePercent=duration;windowPercent=scale;
                 Plane=a;
                 pilot=a.Player;
                 faction=a.NetworkHQ;
@@ -125,6 +140,25 @@ namespace ULRML
                 sets=a.definition.unitPrefab.GetComponentInChildren<WeaponManager>(true).hardpointSets;
                 before=original.mounts.Select(m=>m.WeaponMount).ToArray();
                 chosen=(WeaponMount[])before.Clone();
+            }
+
+            bool Inside(Airbase candidate)
+            {
+                if(!candidate || !candidate.center || candidate.disabled || candidate.CurrentHQ!=faction)return false;
+                float radius=candidate.GetRadius();
+                return radius>0 && ServiceRules.Amount(radius) &&
+                    FastMath.InRange(Plane.GlobalPosition(),candidate.center.GlobalPosition(),radius);
+            }
+
+            Airbase FindField()
+            {
+                // The nearest centre can be outside a smaller base while a larger
+                // one still contains the aircraft. Search once, then pin the field.
+                var nearest=faction.GetNearestAirbase(Plane.transform.position,float.MaxValue,default(RunwayQuery));
+                if(Inside(nearest))return nearest;
+                foreach(var candidate in faction.GetAirbases())
+                    if(candidate!=nearest && Inside(candidate))return candidate;
+                return null;
             }
 
             internal string Check(bool opening)
@@ -141,20 +175,34 @@ namespace ULRML
                 if(opening)
                 {
                     origin=Plane.GlobalPosition();
-                    if(controller) controller.TryGetRearmer(Plane,out supplier);
+                    field=FindField();
+                    usingBase=area!=ServiceArea.PointOnly && field;
+                    if(!usingBase && area!=ServiceArea.AirbaseOnly && controller)
+                        controller.TryGetRearmer(Plane,out supplier);
                 }
-                var point=supplier ? supplier.attachedUnit : null;
-                bool near=controller && supplier && controller.Rearmers.Contains(supplier) &&
-                    FastMath.InRange(Plane.GlobalPosition(),supplier.GetPosition(),supplier.Range);
-                bool active=point && point!=Plane && point.NetworkHQ==faction && !point.disabled &&
-                    point.isActiveAndEnabled && supplier.isActiveAndEnabled && supplier.Capacity>0 &&
-                    point.GetComponent<Rearmer>()==supplier;
+
+                bool near,active;
+                if(usingBase)
+                {
+                    near=Inside(field) && faction.ContainsAirbase(field);
+                    active=near;
+                }
+                else
+                {
+                    var point=supplier ? supplier.attachedUnit : null;
+                    near=controller && supplier && controller.Rearmers.Contains(supplier) &&
+                        FastMath.InRange(Plane.GlobalPosition(),supplier.GetPosition(),supplier.Range);
+                    active=point && point!=Plane && point.NetworkHQ==faction && !point.disabled &&
+                        point.isActiveAndEnabled && supplier.isActiveAndEnabled && supplier.Capacity>0 &&
+                        point.GetComponent<Rearmer>()==supplier;
+                }
                 var reason=ServiceRules.Gate(Plane.IsHost && Plane.IsServer,Plane.Player==pilot,
-                    Plane.IsLanded() && Plane.radarAlt<=1,contact,Plane.speed,near,active,
-                    !FastMath.InRange(Plane.GlobalPosition(),origin,0.5f));
+                    Plane.IsLanded() && (usingBase || Plane.radarAlt<=1),contact,Plane.speed,near,active,
+                    !FastMath.InRange(Plane.GlobalPosition(),origin,moveLimit),maxSpeed,
+                    usingBase ? ServiceArea.AirbaseOnly : area);
                 if(reason!=null)return reason;
                 if(FinishAt>0)
-                    return ServiceRules.Resources(accepted.Cost,pilot.Allocation,accepted.Mass,supplier.Capacity);
+                    return ServiceRules.Resources(accepted.Cost,pilot.Allocation,accepted.Mass,AvailableStock);
                 return null;
             }
 
@@ -235,9 +283,7 @@ namespace ULRML
             string Calculate(Quote q)
             {
                 if(stagingError!=null)return stagingError;
-                field=faction.GetNearestAirbase(Plane.transform.position,float.MaxValue,default(RunwayQuery));
-                if(field && (field.disabled || field.CurrentHQ!=faction ||
-                    !FastMath.InRange(Plane.GlobalPosition(),field.center.GlobalPosition(),field.GetRadius())))field=null;
+                if(!usingBase && field && !Inside(field))field=null;
 
                 for(int i=0;i<sets.Length;i++)
                 {
@@ -263,14 +309,16 @@ namespace ULRML
                     if(need<=0 || info.massPerRound==0)continue;
                     if(info.nuclear)return "Use native rearm for nuclear stores.";
                     q.Refills++;
-                    if(q.Changes==0)
+                    if(q.Changes==0 && !usingBase)
                     {
                         q.Cost+=need*info.costPerRound;
                         q.Mass+=need*info.massPerRound;
                     }
                 }
                 if(q.Changes==0 && q.Refills==0)return "Already fully armed.";
-                if(q.Changes>0)
+                // A new Loadout object also restores an unchanged conventional load
+                // through the host's normal weapon replacement and pricing hooks.
+                if(q.Changes>0 || usingBase)
                 {
                     if(before.Any(Special))return "Remove cargo, troops or nuclear stores in the hangar first.";
                     q.Proposed=new Loadout(chosen.Select(Loadout.Mount.FromWeaponMountSafe).ToList());
@@ -297,8 +345,8 @@ namespace ULRML
                     // The native SpawnWeapons handler debits the change in current value.
                     q.Cost=total-manager.GetCurrentValue(true);
                 }
-                q.Duration=ServiceRules.Seconds(q.Changes,q.Refills,q.Mass);
-                return ServiceRules.Resources(q.Cost,pilot.Allocation,q.Mass,supplier.Capacity);
+                q.Duration=ServiceRules.Seconds(q.Changes,q.Refills,q.Mass,timePercent);
+                return ServiceRules.Resources(q.Cost,pilot.Allocation,q.Mass,AvailableStock);
             }
 
             internal void Confirm()
@@ -320,17 +368,17 @@ namespace ULRML
                 var q=new Quote();
                 reason=Calculate(q);
                 if(reason!=null || !Same(q,accepted))return reason??"Quote changed. Service cancelled.";
-                if(q.Changes==0)
+                if(q.Changes==0 && !usingBase)
                     return supplier.ProcessRearmRequest(Plane,out _) ? "Rearm processed. Check ammunition." : "No ammunition supplied.";
                 float balance=pilot.Allocation;
                 // The host SyncVar invokes WeaponManager_OnLoadoutChanged on both ends.
                 // Never call SpawnWeapons or AddAllocation a second time.
                 Plane.Networkloadout=q.Proposed;
-                if(Plane.loadout==q.Proposed && q.Mass>0)
+                if(!usingBase && Plane.loadout==q.Proposed && q.Mass>0)
                     supplier.attachedUnit.RpcUpdateRearmerCapacity(Math.Max(0,supplier.Capacity-q.Mass));
                 if(Plane.loadout!=q.Proposed || live.Where((s,i)=>s.mount.WeaponMount!=chosen[i]).Any())
                     return "Incomplete swap. Inspect stations before flight.";
-                return "Loadout changed. Net cost "+Money(balance-pilot.Allocation)+".";
+                return (q.Changes==0?"Rearmed. Net cost ":"Loadout changed. Net cost ")+Money(balance-pilot.Allocation)+".";
             }
         }
     }

@@ -600,6 +600,20 @@ class Test
     }
     static void ServiceTests()
     {
+        Check(ServiceRules.Resources(25,25,1200,null)==null,"base service independent of truck capacity");
+        Check(ServiceRules.Resources(26,25,1200,null)!=null,"base validates funds");
+        Check(ServiceRules.Resources(0,25,float.NaN,null)!=null,"base rejects bad mass");
+        Check(ServiceRules.Seconds(1,1,40,50)==5,"half time rounds up");
+        Check(ServiceRules.Seconds(0,0,0,10)==1,"minimum time");
+        Check(ServiceRules.Seconds(20,2,90,300)==120,"maximum time");
+        for(int required=0;required<8;required++)
+        {
+            bool correct=true;
+            for(int actual=0;actual<8;actual++)
+                correct&=ServiceRules.Modifiers((required&1)!=0,(required&2)!=0,(required&4)!=0,
+                    (actual&1)!=0,(actual&2)!=0,(actual&4)!=0)==(actual==required);
+            Check(correct,"shortcut modifiers "+required);
+        }
         Check(ServiceRules.Gate(true,true,true,true,0.99f,true,true,false)==null,"parked on wheels");
         for(int i=0;i<8;i++)
             Check(ServiceRules.Gate(i!=0,i!=1,i!=2,i!=3,i==4?1:0,i!=5,i!=6,i==7)!=null,"service gate "+i);

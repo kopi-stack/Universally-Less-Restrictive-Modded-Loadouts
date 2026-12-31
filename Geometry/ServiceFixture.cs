@@ -76,13 +76,17 @@ class Airbase:Obj
     public Obj center=new Obj();
     public bool disabled=false;
     public FactionHQ CurrentHQ=null;
-    public float GetRadius()=>1;
+    public float radius=100;
+    public float GetRadius()=>radius;
 }
 struct RunwayQuery {}
 class FactionHQ:Obj
 {
     internal Controller RearmMissionController=new Controller();
-    internal Airbase GetNearestAirbase(float p,float n,RunwayQuery q)=>null;
+    internal List<Airbase> fields=new List<Airbase>();
+    internal Airbase GetNearestAirbase(float p,float n,RunwayQuery q)=>fields.FirstOrDefault();
+    internal IEnumerable<Airbase> GetAirbases()=>fields;
+    internal bool ContainsAirbase(Airbase field)=>fields.Contains(field);
 }
 class Controller:Obj
 {
@@ -143,7 +147,8 @@ namespace ULRML
         static void Assert(bool ok,string why){if(!ok)throw new Exception(why);}
         public static int Run()
         {
-            for(int test=0;test<17;test++)
+            const int total=36;
+            for(int test=0;test<total;test++)
             {
                 UnityEngine.Time.time=1;
                 var a=new Aircraft();
@@ -160,12 +165,45 @@ namespace ULRML
                 a.weaponManager.current=new Loadout(new[]{old,null}.Select(Loadout.Mount.FromWeaponMountSafe).ToList());
                 for(int i=0;i<2;i++)groups[i].mount=a.loadout.mounts[i];
                 a.weaponStations.Add(new WeaponStation{WeaponInfo=old.info});
-                var b=new ServiceBay(a);
+                // Base scenarios start parked near its edge with no supply unit in range.
+                var field=new Airbase{CurrentHQ=a.NetworkHQ};
+                if(test>=17)
+                {
+                    a.position=99.9f;
+                    a.NetworkHQ.fields.Add(field);
+                    r.position=400;
+                    a.NetworkHQ.RearmMissionController=null;
+                }
+                var area=ServiceArea.AirbaseOrPoint;
+                switch(test)
+                {
+                    case 19:a.position=100.1f;break;
+                    case 20:field.CurrentHQ=new FactionHQ();break;
+                    case 21:field.disabled=true;break;
+                    case 22:area=ServiceArea.PointOnly;break;
+                    case 23:field.radius=0;break;
+                    case 24:field.center=null;break;
+                    case 25:a.gear.compressed=false;break;
+                    case 26:a.speed=0.6f;break;
+                    case 27:area=ServiceArea.AirbaseOnly;a.NetworkHQ.fields.Clear();
+                        a.NetworkHQ.RearmMissionController=new Controller();r.position=a.position;
+                        a.NetworkHQ.RearmMissionController.Rearmers.Add(r);break;
+                    case 28:a.NetworkHQ.fields.Insert(0,new Airbase{CurrentHQ=a.NetworkHQ,radius=5});break;
+                    case 29:a.position=90;a.speed=1.1f;break;
+                    case 35:area=ServiceArea.AirbaseOnly;a.radarAlt=1.1f;break;
+                }
+                var b=new ServiceBay(a,area,test==26?0.5f:test==29?1.5f:1f,test==29?2f:0.5f,test==29?50:100);
+                if(test>=19 && test<=27)
+                {
+                    Assert(b.Check(true)!=null && a.writes==0,"opening should be rejected "+test);
+                    continue;
+                }
                 Assert(b.Check(true)==null,"opening");
                 b.Prepare(null,null);
-                if(test!=0)b.Stage(new Preset{Layout="Bay#1|Bay#1",Keys=new[]{"new","missing"}});
+                if(test!=0 && test!=18)b.Stage(new Preset{Layout="Bay#1|Bay#1",Keys=new[]{"new","missing"}});
                 b.Confirm();
                 Assert(b.FinishAt>1 && a.writes==0 && r.requests==0 && r.Capacity==80,"preview only");
+                if(test==29)Assert(b.FinishAt==6,"50% service duration rounded up");
                 if(test!=2)UnityEngine.Time.time=200;
                 switch(test)
                 {
@@ -183,14 +221,22 @@ namespace ULRML
                     case 14:next.info.nuclear=true;break;
                     case 15:a.Player=new Player();break;
                     case 16:a.NetworkHQ.RearmMissionController.Rearmers.Clear();break;
+                    case 29:a.position+=1;break;
+                    case 30:a.position=100.1f;break;
+                    case 31:field.CurrentHQ=new FactionHQ();break;
+                    case 32:field.disabled=true;break;
+                    case 33:a.NetworkHQ.fields.Clear();break;
+                    case 34:a.Player.Allocation=0;break;
                 }
                 string result=b.Commit();
                 b.Commit();
-                Assert(r.requests==(test==0?1:0) && a.writes==(test==1?1:0),"case "+test+" "+result);
+                bool shouldWrite=test==1 || test==17 || test==18 || test==28 || test==29 || test==35;
+                Assert(r.requests==(test==0?1:0) && a.writes==(shouldWrite?1:0),"case "+test+" "+result);
                 Assert(r.Capacity==(test==1?40: test==11?20:80),"capacity "+test);
-                if(test==1)Assert(groups[0].mount.WeaponMount==next && groups[1].mount.WeaponMount==null,"preset recovery");
+                if(test==18)Assert(groups[0].mount.WeaponMount==old,"base rearm retained existing rack");
+                if(shouldWrite && test!=18)Assert(groups[0].mount.WeaponMount==next && groups[1].mount.WeaponMount==null,"preset recovery");
             }
-            return 17;
+            return total;
         }
     }
 }

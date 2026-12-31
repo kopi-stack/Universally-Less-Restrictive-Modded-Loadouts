@@ -45,7 +45,7 @@ namespace ULRML
         partial void ConfigureRuntime()
         {
             Log=Logger;
-            serviceEnabled=Switch("Service","Enabled",true,"Ctrl+Shift+X for parked aircraft. Solo and the local host pilot only.");
+            ConfigureService();
             PanelPercent=Config.Bind("NativeMenu","PanelScalePercent",PanelSizing.Default,
                 new ConfigDescription("Preferred ULRML hangar panel size. Click the percentage to reset.",
                     new AcceptableValueRange<int>(PanelSizing.Minimum,PanelSizing.Maximum)));

@@ -1,6 +1,12 @@
-# ULRML 0.6.0 ground service and hangar test
+# ULRML 0.6.0 airbase service test
 
 ## In-game checks still required
+
+- [ ] Launch once and check [Service] and [Service.Keybinds] in the existing config. Confirm existing hangar scale, presets and per-aircraft settings are retained.
+- [ ] Park near the edge of a friendly airbase, far from supply trucks. Try a conventional swap and Quick Rearm independently. Check the quoted cost and the actual allocation. Verify nearby truck inventory stays unchanged.
+- [ ] Check a disabled or captured base, a wheel-off hover and a position just outside the base without a supply vehicle. Each must reject base servicing.
+- [ ] Verify PointOnly restores the previous range check. Test AirbaseOnly next to a truck outside a base. Check the default mode allows that truck.
+- [ ] Try a spare key combination and a 50 percent timer. Check right and left modifiers, chat focus, optional preset and refill keys, cancellation and mouse control.
 
 - [ ] Compare a small aircraft and a crowded one at 80% and 100%. Verify all visible stations stay accessible, including the last odd station. Test symmetry, long dropdowns, cargo and aircraft switches. Disable TwoStationRows to compare.
 - [ ] Check CNO-Evil with zero, two and three countermeasure rows. Change aircraft and window resolution. Check that sliders are clickable, that the preset window moves clear and that the preferred size returns.

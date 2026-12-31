@@ -96,7 +96,7 @@ namespace ULRML
                     Choices();
                 }
                 var old=GUI.matrix;
-                float scale=Math.Min(Mathf.Clamp(PanelPercent.Value/100f,0.8f,1.6f),
+                float scale=Math.Min(Mathf.Clamp((windowPercent==0?PanelPercent.Value:windowPercent)/100f,0.7f,1.6f),
                     Mathf.Min(UnityEngine.Screen.width/744f,UnityEngine.Screen.height/502f));
                 if(scale<=0)return false;
                 GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
@@ -113,6 +113,21 @@ namespace ULRML
                 return close;
             }
 
+            internal void SelectRearm()
+            {
+                stagingError=null;
+                chosen=(WeaponMount[])before.Clone();
+                notice="Current loadout selected. Confirm to refill.";
+                showPresets=false;
+                optionsScroll=Vector2.zero;
+                Refresh(); Choices();
+            }
+            internal void SelectPresets()
+            {
+                showPresets=true;
+                optionsScroll=Vector2.zero;
+            }
+
             bool Contents()
             {
                 bool running=accepted!=null;
@@ -121,17 +136,11 @@ namespace ULRML
                 Label(new Rect(16,8,570,30),"ULRML    /    GROUND SERVICE      "+Plane.definition.unitName,mint,true);
                 GUI.DragWindow(new Rect(0,4,582,36));
                 if(Button(new Rect(594,10,116,28),running?"Cancel":"Close"))return true;
-                if(Button(new Rect(14,48,175,32),"Quick Rearm",false,!running))
-                {
-                    stagingError=null;
-                    chosen=(WeaponMount[])before.Clone();
-                    notice="Current loadout selected. Confirm to refill.";
-                    showPresets=false;
-                    Refresh(); Choices();
-                }
-                if(Button(new Rect(196,48,182,32),"Quick Preset Swap",showPresets,!running))
-                {showPresets=true;optionsScroll=Vector2.zero;}
-                Label(new Rect(393,46,315,36),"Funds  "+Money(pilot.Allocation)+"    /    Stock  "+Money(supplier.Capacity)+" kg",Color.white);
+                if(Button(new Rect(14,48,175,32),"Quick Rearm",false,!running))SelectRearm();
+                if(Button(new Rect(196,48,182,32),"Quick Preset Swap",showPresets,!running))SelectPresets();
+                string source=usingBase ? "Airbase  /  "+Money(field.GetRadius())+" m radius" :
+                    "Stock  "+Money(AvailableStock.Value)+" kg";
+                Label(new Rect(393,46,315,36),"Funds  "+Money(pilot.Allocation)+"    /    "+source,Color.white);
 
                 Label(new Rect(14,84,310,27),"STATIONS    /    proposed",mint,true);
                 Label(new Rect(332,84,380,27),showPresets?"SAVED PRESETS":"OPTIONS    /    "+sets[selected].name,mint,true);

@@ -1,6 +1,6 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.6.0 | Nuclear Option 0.35.4 | Ground service and hangar test**
+**ULRML 0.6.0 | Nuclear Option 0.35.4 | Airbase service test**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
 
@@ -19,14 +19,42 @@ Point to a preset name to see stores, fuel and unresolved IDs in the payload car
 ## Ground service
 
 1. Use a private solo mission first. Set **[Session] EnableWhenHosting = true**, leave **AuditOnly** off, then wait for the scan to finish. **[Service] Enabled = false** disables the shortcut and service fire guards after restarting.
-2. Park below 1 m/s, with weight on a wheel and a friendly operational resupply point in range. The host uses the game's rearm controller and checks the same supplier throughout. Press **Ctrl + Shift + X** with chat closed.
+2. Park below 1 m/s with weight on a wheel inside a friendly operational airbase. Press **Ctrl + Shift + X** with chat closed. Each mission defines the radius around the base centre. The window shows this radius. A nearby supply vehicle is optional. Outside a base, the default mode still accepts a friendly resupply point in range.
 3. **Quick Rearm** selects the current stores and estimates the price of missing rounds. **Quick Preset Swap** stages stores only. Unavailable IDs leave empty stations and a warning. Ambiguous IDs and changed layouts block confirmation. Manual changes use the left station list and right options. Click an option marked **[!]** for its reason.
-4. Review the entire proposed loadout. Asterisks show changes. Check the estimated net cost or credit, supply mass and timer before confirming. **Cancel**, **Esc**, the shortcut or loss of application focus stops the pending job. Moving 0.5 m from the opening point, reaching 1 m/s, losing wheel contact, losing resupply access or changing aircraft cancels service. A changed quote requires fresh confirmation.
-5. Wait for completion. Top-ups go through the game's rearm routine. Swaps use the host's network loadout setter. The game settles the actual difference in store value. The mod counts new ammunition mass after reusing matching rounds and updates the supplier. Estimate and actual cost can differ on custom packs. The base game can also rearm independently. Review ammunition and allocation after the operation.
+4. Review the entire proposed loadout. Asterisks show changes. Check the estimated net cost or credit, supply mass and timer before confirming. **Cancel**, **Esc**, the shortcut or loss of application focus stops the pending job. By default, moving 0.5 m from the opening point, reaching 1 m/s, losing wheel contact, leaving the original service area or changing aircraft cancels service. Capture, shutdown or removal of the original base also cancels a base job. A changed quote requires fresh confirmation.
+5. At a base, Quick Rearm reapplies the same conventional racks and swaps apply the proposed ones. The game's host loadout handler settles the change in value. The supply figure describes the mass of new ammunition. A base job does not consume truck inventory. At a supply point, top-ups use the game's rearm routine and swaps debit the supplier's capacity. Other mods or independent native rearming can affect final balances. Check ammunition and allocation afterwards.
 
-The timer uses four seconds plus three per changed station group, one per depleted ammunition group and one per 250 kg or fraction, up to 120 seconds of game time. No new client request protocol is enabled. Only the local host's aircraft can use this test build. Remote clients and dedicated servers cannot initiate service. Use matching builds, settings and packs for private tests. The host plan marker distinguishes this build from earlier 0.6.0 previews.
+The default timer uses four seconds plus three per changed station group, one per depleted ammunition group and one per 250 kg or fraction, up to 120 seconds of game time. No new client request protocol is enabled. Only the local host's aircraft can use this test build. Remote clients and dedicated servers cannot initiate service. Use matching builds, settings and packs for private tests. The host plan marker distinguishes this build from earlier 0.6.0 previews.
 
 The ground window does not apply fuel or livery changes. Swaps involving cargo, troops or nuclear stores require the hangar. Nuclear replenishment stays with the game's own controls. Aircraft without detectable wheel compression, unsupported station layouts and some third-party racks may be unavailable. Once native replacement starts, a failing third-party hook can leave a partial change. Check the log and respawn if the stations are inconsistent.
+
+## Service settings
+
+Run the updated DLL once. With the game closed, edit the existing sections of `BepInEx/config/ulrml.loadouts.cfg`. Keep the other sections intact. Restart after editing.
+
+```ini
+[Service]
+Enabled = true
+Area = AirbaseOrPoint
+MaxSpeedMps = 1
+MovementToleranceMetres = 0.5
+TimePercent = 100
+WindowScalePercent = 0
+
+[Service.Keybinds]
+ToggleWindow = X + LeftShift + LeftControl
+Cancel = Escape
+QuickRearm =
+QuickPresetSwap =
+```
+
+- **Area** accepts **AirbaseOrPoint** (base first, supply point fallback), **AirbaseOnly** or **PointOnly** (the previous behaviour). The game supplies the actual radius. Reopen the window to change service providers.
+- **MaxSpeedMps** accepts 0.1 to 2.5. **MovementToleranceMetres** accepts 0.1 to 5. The aircraft must still be landed with weight on a wheel.
+- **TimePercent** accepts 10 to 300. At 50, the wait halves, rounded up to whole seconds. Final time stays between 1 and 120 game seconds.
+- **WindowScalePercent** follows your hangar at 0. Choose 70 to 160 to set a separate service window size, subject to space on screen.
+- Put the main Unity key first. For example, `J + LeftAlt` binds Alt+J. Either side of Ctrl, Shift and Alt works. Extra modifiers prevent a match. Blank or `None` disables a key. Give each action a distinct binding.
+- **QuickRearm** and **QuickPresetSwap** are optional shortcuts inside the open window. They select the refill or show the preset list. You still click to confirm. The game or other mods may also respond to a key.
+
 
 ## Changes in 0.5.0
 

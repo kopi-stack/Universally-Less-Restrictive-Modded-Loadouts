@@ -12,7 +12,7 @@ $serviceJob = Start-Job -ArgumentList $here -ScriptBlock {
     [ULRML.Plugin]::Run()
 }
 $cases = Receive-Job -Job $serviceJob -Wait -AutoRemoveJob -ErrorAction Stop
-if ($cases -ne 17) { throw 'Ground service fixture failed.' }
+if ($cases -ne 36) { throw 'Ground service fixture failed.' }
 Write-Output "$cases ground service scenarios passed."
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $out=Join-Path $here 'build'

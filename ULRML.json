@@ -1,7 +1,7 @@
 {
   "id": "ULRML",
   "displayName": "Universally Less Restrictive Modded Loadouts",
-  "description": "Test build with two-row hangar stations, preset previews and local host ground service. Ctrl+Shift+X when parked at friendly supply. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
+  "description": "ULRML 0.6.0 test with configurable ground service across friendly airbases, remappable shortcuts, two-row hangar stations and preset previews. Solo or host pilot for ground service.",
   "tags": [
     "Aircraft",
     "Weapons",
@@ -30,7 +30,7 @@
       "type": "plugin",
       "gameVersion": "0.35.4",
       "downloadUrl": null,
-      "hash": "sha256:bad64338de33c7e9634b884f998fa754128c4151190c2314c4bb904548c84494",
+      "hash": "sha256:56add245c4835ee58aca556cddce32f95f3fb22f7c6df2b3523fc7fc17092fdb",
       "dependencies": [
         {
           "id": "com.nikkorap.blueprinter",

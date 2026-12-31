@@ -1,6 +1,6 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.6.0 ground service and hangar test** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Local test build
+**ULRML 0.6.0 airbase service test** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Local test build
 
 [Published 0.5.0 DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.5.0.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
 
@@ -8,7 +8,9 @@ ULRML lets compatible aircraft use more of the racks already installed in your g
 
 ## Change loadout while parked
 
-In solo play or as the local host pilot, park on your wheels at a friendly resupply point below 1 m/s. Press **Ctrl + Shift + X**. Choose **Quick Rearm**, **Quick Preset Swap** or a station. Review the proposed stores, price, supply and time, then confirm. Stay parked until complete. See the [service limits](GUIDE.md#ground-service) before first use.
+In solo play or as the host pilot, park on your wheels below 1 m/s anywhere inside an operational friendly airbase. Outside a base, you can still park next to a friendly supply point. Press **Ctrl + Shift + X**. Choose **Quick Rearm**, **Quick Preset Swap** or a station. Review the proposed stores, price, supply and time, then confirm. Stay parked until complete. See the [service limits](GUIDE.md#ground-service) before first use.
+
+Edit **[Service]** and **[Service.Keybinds]** in `BepInEx/config/ulrml.loadouts.cfg` after the first launch. See [service settings](GUIDE.md#service-settings) for area modes, keys, timing, movement and window size.
 
 ## Hangar and preset recovery
 
