@@ -305,6 +305,9 @@ namespace ULRML
         void Update()
         {
             if(active!=this || quitting) return;
+#if !OFFLINE
+            UpdateService();
+#endif
             var error=System.Threading.Interlocked.Exchange(ref reportError,null);
             if(error!=null)Warn("Unable to write report: "+error);
             if(liveEdits && !SamePeer()) { DisablePlan(); Status("Waiting for a connected player."); }

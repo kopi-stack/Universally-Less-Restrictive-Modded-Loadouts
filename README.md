@@ -1,14 +1,20 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.6.0 hangar preview** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Local test build
+**ULRML 0.6.0 ground service and hangar test** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Local test build
 
 [Published 0.5.0 DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.5.0.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
 
 ULRML lets compatible aircraft use more of the racks already installed in your game. Pick a weapon in the standard hangar, compare quantities for each mount and save a loadout for that aircraft. ULRML checks station limits and physical fit. It cannot guarantee that every combination will clear the airframe in flight.
 
-## Hangar and preset recovery preview
+## Change loadout while parked
 
-Use **–** or **+** in the ULRML panel header, or drag the **//** corner at the bottom left. Click the percentage to reset to 100%. Drag the title to reposition. The panel remembers your preferred size on this PC. If space is tight, it fits the available canvas. This preview leaves the base game menus unchanged and does not bind Ctrl+Shift+X.
+In solo play or as the local host pilot, park on your wheels at a friendly resupply point below 1 m/s. Press **Ctrl + Shift + X**. Choose **Quick Rearm**, **Quick Preset Swap** or a station. Review the proposed stores, price, supply and time, then confirm. Stay parked until complete. See the [service limits](GUIDE.md#ground-service) before first use.
+
+## Hangar and preset recovery
+
+Crowded aircraft use two rows where the menu has room. Hover over a preset name for a read-only summary in the payload card. Click once to load. Use **Presets − / +** to hide or show just the list. Visible CNO-Evil countermeasure sliders are included when fitting the window.
+
+Use **–** or **+** in the ULRML panel header, or drag the **//** corner at the bottom left. Click the percentage to reset to 100%. Drag the title to reposition. The panel remembers your preferred size on this PC. If space is tight, it fits the available canvas. The station layout uses the existing selectors and keeps their original order.
 
 ## Changes in 0.5.0
 

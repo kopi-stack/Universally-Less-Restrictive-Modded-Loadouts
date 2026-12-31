@@ -41,6 +41,38 @@ namespace ULRML
             finally{currentHint=prior;}
             return false;
         }
+        PresetBook ReadPresets(out string note)
+        {
+            bool other=Chainloader.PluginInfos.ContainsKey("com.nikkorap.loadoutpresets") ||
+                Chainloader.PluginInfos.ContainsKey("com.nikkorap.spiny.loadoutpresets");
+            note=null;
+            if(presets && other)
+            {
+                note="Disable Loadout Presets in NOMM to use this panel.";
+                Warn(note);
+            }
+            if(presets && !other && presetBook==null)
+            {
+                try
+                {
+                    var data=new PresetBook(Path.Combine(Paths.ConfigPath,"ULRML","Presets.tsv"));
+                    if(readOld)
+                    {
+                        foreach(string source in new[]{"Legacy","Spiny"})
+                        {
+                            string path=Path.Combine(Paths.ConfigPath,source=="Legacy" ?
+                                "com.nikkorap.loadoutpresets.cfg" : "com.nikkorap.spiny.loadoutpresets.cfg");
+                            if(!File.Exists(path))continue;
+                            try {Log.LogInfo("Read "+data.Import(File.ReadLines(path),source)+" "+source+" presets.");}
+                            catch(Exception ex){Warn("Could not import "+source+": "+ex.Message);}
+                        }
+                    }
+                    presetBook=data;
+                }
+                catch(Exception ex){note="Cannot read Presets.tsv. Check the log.";Warn(note+" "+ex.Message);}
+            }
+            return presets && !other ? presetBook : null;
+        }
         static void BindPanel(AircraftSelectionMenu __instance)
         {
             if(!active || active.quitting || !__instance)return;
@@ -50,41 +82,14 @@ namespace ULRML
                 var craft=ReadField<Aircraft>(__instance,"previewAircraft");
                 if(active.panel)active.panel.Close();
                 if(!menu || !craft || !craft.definition)return;
-                bool other=Chainloader.PluginInfos.ContainsKey("com.nikkorap.loadoutpresets") ||
-                    Chainloader.PluginInfos.ContainsKey("com.nikkorap.spiny.loadoutpresets");
-                string note=null;
-                if(active.presets && other)
-                {
-                    note="Disable Loadout Presets in NOMM to use this panel.";
-                    active.Warn(note);
-                }
-                if(active.presets && !other && active.presetBook==null)
-                {
-                    try
-                    {
-                        var data=new PresetBook(Path.Combine(Paths.ConfigPath,"ULRML","Presets.tsv"));
-                        if(active.readOld)
-                        {
-                            foreach(string source in new[]{"Legacy","Spiny"})
-                            {
-                                string path=Path.Combine(Paths.ConfigPath,source=="Legacy" ?
-                                    "com.nikkorap.loadoutpresets.cfg" : "com.nikkorap.spiny.loadoutpresets.cfg");
-                                if(!File.Exists(path))continue;
-                                try {Log.LogInfo("Read "+data.Import(File.ReadLines(path),source)+" "+source+" presets.");}
-                                catch(Exception ex){active.Warn("Could not import "+source+": "+ex.Message);}
-                            }
-                        }
-                        active.presetBook=data;
-                    }
-                    catch(Exception ex){note="Cannot read Presets.tsv. Check the log.";active.Warn(note+" "+ex.Message);}
-                }
+                var presetsForPanel=active.ReadPresets(out string note);
                 if(!active.panel || active.panel.gameObject!=__instance.gameObject)
                 {
                     if(active.panel)Destroy(active.panel);
                     active.panel=__instance.gameObject.AddComponent<LoadoutPanel>();
                 }
                 active.panel.Bind(menu,craft.definition,ReadField<TMP_Text>(__instance,"info"),
-                    active.cards,active.presets && !other ? active.presetBook : null,note);
+                    active.cards,presetsForPanel,note);
             }
             catch(Exception ex){if(active.panel)active.panel.Close();active.Warn("Loadout panel: "+ex);}
         }

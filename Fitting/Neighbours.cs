@@ -49,6 +49,34 @@ namespace ULRML.Fit
             return all.Contains(selector) ? new Neighbours(selector, all, menu, aircraft) : null;
         }
 
+        // Service has no hangar selectors. The list is already expanded to physical stations.
+        internal static string ServiceClash(HardpointSet[] sets, WeaponMount[] proposed)
+        {
+            if (!Plugin.BlockTouching.Value || !Library.Offered || !MeshReader.Possible) return null;
+            for (int i = 0; i < sets.Length; i++)
+            {
+                var item = Library.Find(sets[i]);
+                if (!proposed[i] || item == null || item.warnOnly || !item.addedSet.Contains(proposed[i])) continue;
+                string other = new Neighbours(item, sets, proposed, i).InTheWay(proposed[i]);
+                if (other != null) return (i + 1) + " clashes with " + other;
+            }
+            return null;
+        }
+
+        private Neighbours(Entry selected, HardpointSet[] sets, WeaponMount[] proposed, int index)
+        {
+            entry = selected;
+            // All positions use the same prefab frame. Avoid world coordinates at map scale.
+            var inverse = sets[index].hardpoints[0].transform.root.worldToLocalMatrix;
+            for (int i = 0; i < sets.Length; i++)
+            {
+                if (!proposed[i]) continue;
+                var poses = sets[i].hardpoints.Select(h => inverse * h.transform.localToWorldMatrix).ToList();
+                if (i == index) places.AddRange(poses);
+                else others.Add(("station " + (i + 1), proposed[i], false, poses));
+            }
+        }
+
         private Neighbours(WeaponSelector selector, List<WeaponSelector> all, LoadoutSelector menu, Aircraft aircraft)
         {
             Transform prefab = aircraft.definition.unitPrefab.transform;

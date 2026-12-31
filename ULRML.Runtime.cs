@@ -13,7 +13,7 @@ namespace ULRML
     {
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> AiUsesAdded,ShowHidden,BlockTouching;
-        internal static bool CapacityHints,HideDuplicates;
+        internal static bool CapacityHints,HideDuplicates,TwoRows;
         internal static ConfigEntry<int> PanelPercent;
         internal static bool Strict => active && !active.audit && active.strictNetwork && !active.quitting;
         internal static bool RequiresPeers => Strict && active.hostOptIn;
@@ -45,9 +45,11 @@ namespace ULRML
         partial void ConfigureRuntime()
         {
             Log=Logger;
+            serviceEnabled=Switch("Service","Enabled",true,"Ctrl+Shift+X for parked aircraft. Solo and the local host pilot only.");
             PanelPercent=Config.Bind("NativeMenu","PanelScalePercent",PanelSizing.Default,
                 new ConfigDescription("Preferred ULRML hangar panel size. Click the percentage to reset.",
                     new AcceptableValueRange<int>(PanelSizing.Minimum,PanelSizing.Maximum)));
+            TwoRows=Switch("NativeMenu","TwoStationRows",true,"Wrap crowded hangar weapon stations into two rows unless Split Pylons manages them.");
             cards=Switch("NativeMenu","PayloadCard",true,"Show the selected or hovered payload and the maximum listed quantity per mount.");
             presets=Switch("NativeMenu","PresetPanel",true,"Show the right-hand aircraft presets panel. Disable standalone Loadout Presets first.");
             readOld=Switch("NativeMenu","ReadLegacyPresets",true,"List saved Loadout Presets and Spiny entries read-only.");
@@ -60,12 +62,21 @@ namespace ULRML
         partial void StartRuntime()
         {
             patches.PatchAll(typeof(Plugin).Assembly);
-            if(cards || presets || CapacityHints)
+            if(serviceEnabled)
+            {
+                try
+                {
+                    Hook(typeof(WeaponManager),"Fire","ServiceFireGuard",null,null);
+                    Hook(typeof(WeaponManager),"FireGuns","ServiceFireGuard",null,null);
+                }
+                catch(Exception ex){serviceEnabled=false;Warn("Ground service disabled: "+ex.Message);}
+            }
+            if(cards || presets || CapacityHints || TwoRows)
             {
                 try
                 {
                     Hook(typeof(WeaponSelector),"HoverWeapon","ResolveHint",cards?"Inspect":null,null);
-                    if(cards || presets)
+                    if(cards || presets || TwoRows)
                     {
                         Hook(typeof(AircraftSelectionMenu),"SpawnPreview",null,"BindPanel",null);
                         Hook(typeof(WeaponSelector),"DropdownChanged",null,"SelectionChanged",null);
@@ -84,7 +95,7 @@ namespace ULRML
                 Hook(typeof(AircraftSelectionMenu),"DisplayInfo",safe?"SafeDisplay":null,"Description",null);
             if(strictNetwork)Logger.LogWarning("Matching peer check enabled. Enabled hosts require matching plans before joining.");
         }
-        partial void StopRuntime(){if(panel)Destroy(panel);Fit.Library.Reset();Fit.Saved.ClearSources();}
+        partial void StopRuntime(){CloseService(null);if(panel)Destroy(panel);Fit.Library.Reset();Fit.Saved.ClearSources();}
         partial void Decision(HardpointSet set,WeaponMount w,ref string result){result=Fit.Library.Result(set,w);}
         partial void TrackLists(bool enabled){Fit.Library.Track(enabled,plans.Values);}
         static T ReadField<T>(object target,string field) where T:class

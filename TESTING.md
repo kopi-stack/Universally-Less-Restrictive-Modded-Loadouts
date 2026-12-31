@@ -1,4 +1,16 @@
-# ULRML 0.6.0 hangar preview
+# ULRML 0.6.0 ground service and hangar test
+
+## In-game checks still required
+
+- [ ] Compare a small aircraft and a crowded one at 80% and 100%. Verify all visible stations stay accessible, including the last odd station. Test symmetry, long dropdowns, cargo and aircraft switches. Disable TwoStationRows to compare.
+- [ ] Check CNO-Evil with zero, two and three countermeasure rows. Change aircraft and window resolution. Check that sliders are clickable, that the preset window moves clear and that the preferred size returns.
+- [ ] Hover local, Legacy and Spiny names. Check that the preview never changes stores. Select an unavailable rack and test both recovery options. Fold only the preset list and verify payload details remain.
+- [ ] In a solo mission, fire a conventional round. Park near supply. Compare the rearm quote and balances before and after. Account for any automatic native rearming.
+- [ ] Try a manual swap, a preset with a missing rack and a cheaper loadout. Check station models, quantities, firing, doors and supply. Verify no respawn and no unintended repair, fuel or livery changes.
+- [ ] Cancel midway. Try moving, hovering, leaving range, losing the supplier and running out of funds. Confirm no ULRML charge before completion. Confirm cursor and firing recover after closing.
+- [ ] In a private match, check the host pilot first. Confirm a remote client cannot start service and sees the host's new stores. Check both logs before expanding testing.
+
+The ground service fixture uses simulated aircraft and supply points. The layout tests exercise spacing and scaling calculations. Unity rendering, live equipment behaviour, actual charges and network replication require the in-game checks above.
 
 ## Hangar sizing in game
 

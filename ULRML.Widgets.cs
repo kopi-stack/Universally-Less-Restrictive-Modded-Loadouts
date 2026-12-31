@@ -24,7 +24,7 @@ namespace ULRML
         Button undoButton,emptyButton,hiddenButton;
         RectTransform recoveryBar;
         TMP_Text hiddenLabel;
-        Vector2 offset,screen,canvasSize,dragOrigin;
+        Vector2 offset,desired,screen,canvasSize,dragOrigin;
         RectTransform grip;
         TMP_Text scaleText;
         Button smaller,larger;
@@ -124,7 +124,9 @@ namespace ULRML
             bar.gameObject.AddComponent<PanelGrip>().panel=this;
             Fill(Rect(bar,"Accent",0,0,4,32),Green).raycastTarget=false;
             Text(bar,"LOADOUT",10,0,84,32,16,Ink);
-            Text(bar,"ULRML "+Plugin.Release,96,0,74,32,11,Dim,TextAlignmentOptions.Midline);
+            presetToggle=ButtonAt(bar,"Presets",92,3,77,26,Box,TogglePresetWindow);
+            presetCaption=presetToggle.GetComponentInChildren<TMP_Text>(true);
+            presetCaption.fontSize=13;
             smaller=ButtonAt(bar,"-",174,3,30,26,Box,()=>StepSize(-10));
             var reset=ButtonAt(bar,"100%",207,3,59,26,Box,()=>SetSize(PanelSizing.Default));
             scaleText=reset.GetComponentInChildren<TMP_Text>(true);
@@ -190,6 +192,7 @@ namespace ULRML
                 var row=pool[i]=new CellRow();
                 row.rect=Rect(list.content,"Preset",0,i*RowHeight,330,RowHeight-2);
                 row.load=ButtonAt(row.rect,"",0,0,254,RowHeight-2,i%2==0?Row:Alt,()=>Load(row.preset));
+                row.load.gameObject.AddComponent<PresetHover>().change=enter=>InspectPreset(row.preset,enter);
                 row.name=Text((RectTransform)row.load.transform,"",7,0,174,19,15,Ink);
                 row.meta=Text((RectTransform)row.load.transform,"",7,18,174,15,12,Dim);
                 row.edit=ButtonAt(row.rect,"Edit",140,2,46,30,Box,()=>EditPreset(row.preset));
@@ -223,6 +226,7 @@ namespace ULRML
             int first=Math.Max(0,Mathf.FloorToInt(list.content.anchoredPosition.y/RowHeight));
             if(topRow==first)return;
             if(confirmation.Operation=="delete")CancelConfirmation();
+            if(inspecting!=null)InspectPreset(inspecting,false);
             topRow=first;
             for(int i=0;i<pool.Length;i++)
             {
@@ -260,7 +264,7 @@ namespace ULRML
         }
         internal void MoveBy(Vector2 delta)
         {
-            offset+=delta/Mathf.Max(.01f,canvas.scaleFactor);
+            desired=offset+delta/Mathf.Max(.01f,canvas.scaleFactor);
             Position();
         }
         void StepSize(int step)
@@ -305,14 +309,17 @@ namespace ULRML
         void Position()
         {
             screen=new Vector2(Screen.width,Screen.height);
-            bool saves=book!=null && !collapsed;
+            bool saves=book!=null && !collapsed && (!card || !compact);
+            presetToggle.gameObject.SetActive(card && book!=null);
+            presetCaption.text=saves?"Presets -":"Presets +";
+            if(!card && book==null){root.gameObject.SetActive(false);return;}
             details.gameObject.SetActive(card && !collapsed);
             controls.gameObject.SetActive(saves);
             fold.text=collapsed?"v":"^";
             float y=38+(card && !collapsed?145:0);
             controls.anchoredPosition=new Vector2(10,-y);
             if(saves)y+=249;
-            status.gameObject.SetActive(!collapsed && (saves || !string.IsNullOrEmpty(status.text)));
+            status.gameObject.SetActive(!collapsed && (saves || (book==null && !string.IsNullOrEmpty(status.text))));
             status.rectTransform.anchoredPosition=new Vector2(35,-y);
             float h=collapsed?32:y+(status.gameObject.activeSelf?42:32);
             grip.gameObject.SetActive(!collapsed);
@@ -321,12 +328,13 @@ namespace ULRML
             var area=((RectTransform)canvas.transform).rect;
             canvasSize=area.size;
             if(area.width<=0 || area.height<=0)return;
-            var fit=PanelSizing.Fit(area.width,area.height,h,preferred,offset.x,offset.y);
+            var fit=HangarLayout.Dock(area.width,area.height,h,preferred,desired.x,desired.y,lower,upper);
             if(resizing)
-                fit=PanelSizing.Fit(area.width,area.height,h,preferred,dragRight,dragTop-h*fit.Scale/2);
+                fit=HangarLayout.Dock(area.width,area.height,h,preferred,dragRight,dragTop-h*fit.Scale/2,lower,upper);
             actualScale=fit.Scale;
             root.localScale=Vector3.one*actualScale;
             offset=new Vector2(fit.X,fit.Y);
+            if(resizing)desired=offset;
             int shown=Mathf.RoundToInt(actualScale*100);
             scaleText.text=shown+"%";
             smaller.interactable=shown>PanelSizing.Minimum;

@@ -570,8 +570,57 @@ class Test
         add("E","bomb",8,false,"auto fit");add("F","air",1,false,"match");
         Check(Plugin.Ranked(choices).Select(x=>x.Rack.Key).SequenceEqual(new[]{"A","C","D","B","F","E"}),"role variety, explicit approvals, exact matches and stable ties");
     }
+    static void HangarTests()
+    {
+        Check(HangarLayout.Columns(3,300)==3 && HangarLayout.Columns(5,1000)==5,"short rows unchanged");
+        Check(HangarLayout.Columns(4,600)==2,"narrow station strip");
+        for(int n=6;n<=16;n++)
+        {
+            int cols=HangarLayout.Columns(n,1100);
+            bool ok=cols==(n+1)/2;
+            for(int i=0;i<n;i++)
+            {
+                float x=HangarLayout.Left(i,n,cols,115,5);
+                ok&=x>=0 && x+115<=cols*120;
+                if(i%cols!=0)ok&=x-HangarLayout.Left(i-1,n,cols,115,5)==120;
+            }
+            Check(ok,"two rows centred, no overlap "+n);
+        }
+        foreach(int width in new[]{960,1280,1920,2560})
+        foreach(int percent in new[]{70,80,100,160})
+        {
+            float height=width*9f/16;
+            var fit=HangarLayout.Dock(width,height,472,percent,0,-500,188,40);
+            float centre=fit.Y+height/2,half=236*fit.Scale;
+            Check(centre-half>=187.99f && centre+half<=height-39.99f,"slider space "+width+"/"+percent);
+        }
+        var on=HangarLayout.Dock(1280,720,472,100,0,0,300,0);
+        var off=HangarLayout.Dock(1280,720,472,100,0,0,0,0);
+        Check(on.Scale<off.Scale && off.Scale==1 && off.Y==0,"fit returns after sliders hidden");
+    }
+    static void ServiceTests()
+    {
+        Check(ServiceRules.Gate(true,true,true,true,0.99f,true,true,false)==null,"parked on wheels");
+        for(int i=0;i<8;i++)
+            Check(ServiceRules.Gate(i!=0,i!=1,i!=2,i!=3,i==4?1:0,i!=5,i!=6,i==7)!=null,"service gate "+i);
+        Check(ServiceRules.Gate(true,true,true,true,float.NaN,true,true,false)!=null,"invalid speed");
+        Check(ServiceRules.Resources(20,20,55,55)==null,"exact funds and stock");
+        Check(ServiceRules.Resources(-5,0,0,1)==null,"credit on removal");
+        Check(ServiceRules.Resources(21,20,0,1)!=null,"insufficient funds");
+        Check(ServiceRules.Resources(1,2,1,0)!=null,"empty rearmer");
+        Check(ServiceRules.Resources(1,2,3,2)!=null,"insufficient stock");
+        Check(ServiceRules.Resources(float.NaN,2,0,1)!=null,"invalid price");
+        Check(ServiceRules.Resources(1,2,float.PositiveInfinity,1)!=null,"invalid mass");
+        Check(ServiceRules.Seconds(2,1,251)==13,"work and weight affect timer");
+        Check(ServiceRules.Seconds(50,0,0)==120,"bounded service duration");
+        Check(!ServiceRules.SameQuote(1,2,3,3,4,4),"confirm price drift");
+        Check(!ServiceRules.SameQuote(1,1,2,3,4,4),"reject stock drift");
+        Check(!ServiceRules.SameQuote(1,1,3,3,4,5),"reject work drift");
+    }
     static void Main(string[] args)
     {
+        HangarTests();
+        ServiceTests();
         ProfileTests.Run();
         PanelSizingTests();
         UpdateTests();

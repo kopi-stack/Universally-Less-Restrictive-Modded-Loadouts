@@ -45,7 +45,7 @@ namespace ULRML
             using(var writer=new BinaryWriter(stream))
             using(var hash=SHA256.Create())
             {
-                writer.Write("ULRML-"+Release);
+                writer.Write("ULRML-"+Release+"-service2");
                 writer.Write(strictNetwork);writer.Write(plans.Count);
                 foreach(var pair in plans.OrderBy(x=>x.Key,StringComparer.Ordinal))
                 {

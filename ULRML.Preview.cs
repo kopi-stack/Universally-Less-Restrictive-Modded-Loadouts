@@ -61,6 +61,25 @@ namespace ULRML
                 throw new InvalidOperationException("A mount has no save ID.");
             return p;
         }
+        // Hover and apply must agree about hidden racks, missing mods and duplicate IDs.
+        internal int Resolve(int i,string key,out WeaponMount match,out bool empty)
+        {
+            int matches=0;
+            empty=false;match=null;
+            var set=Menu.Station(Slots[i]);
+            var entry=Fit.Library.Find(set);
+            foreach(object opt in Menu.Choices(Slots[i]))
+            {
+                var m=Menu.MountOf(opt);
+                if(!m){if(Menu.IsEmpty(opt))empty=true;continue;}
+                if(key=="" || m.jsonKey!=key || set?.weaponOptions==null || !set.weaponOptions.Contains(m))continue;
+                if(entry!=null && entry.addedSet.Contains(m) && Fit.Hidden.Has(entry,m))continue;
+                if(matches==0 || match!=m)matches++;
+                match=m;
+            }
+            return key==""?(empty?1:0):matches;
+        }
+
         internal string Apply(Preset target,int[] approved=null,bool leaveEmpty=false)
         {
             if(target.Aircraft!=(target.Legacy?Unit:Id))throw new InvalidOperationException("Different aircraft.");
@@ -68,20 +87,8 @@ namespace ULRML
             var gaps=new List<int>();
             bool canEmpty=true;
             string reason=target.Check(layout,Slots.Count,(i,key)=>{
-                int matches=0;
-                bool empty=false;
-                var set=Menu.Station(Slots[i]);
-                var entry=Fit.Library.Find(set);
-                foreach(object opt in Menu.Choices(Slots[i]))
-                {
-                    var m=Menu.MountOf(opt);
-                    if(!m){if(Menu.IsEmpty(opt))empty=true;continue;}
-                    if(key=="" || m.jsonKey!=key || set?.weaponOptions==null || !set.weaponOptions.Contains(m))continue;
-                    if(entry!=null && entry.addedSet.Contains(m) && Fit.Hidden.Has(entry,m))continue;
-                    if(matches==0 || wanted[i]!=m)matches++;
-                    wanted[i]=m;
-                }
-                if(key=="")return empty?1:0;
+                int matches=Resolve(i,key,out wanted[i],out bool empty);
+                if(key=="")return matches;
                 // Layout and ambiguity errors remain fatal. Collect every unavailable non-empty ID.
                 if(matches==0){gaps.Add(i);canEmpty&=empty;return 1;}
                 return matches;

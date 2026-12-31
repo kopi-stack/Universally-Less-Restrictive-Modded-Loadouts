@@ -71,6 +71,8 @@ namespace ULRML
             if(!root)Build(info ? info.font : null);
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
+            try{ArrangeHangar();}
+            catch(Exception e){countermeasures=new RectTransform[0];Plugin.WarnOnce("Using original hangar spacing: "+e.Message);}
             if(book!=null)
             {
                 input.SetTextWithoutNotify("");
@@ -84,6 +86,9 @@ namespace ULRML
         internal void Close()
         {
             FinishResize();
+            inspecting=null;
+            if(rows)rows.ResetRows();
+            rows=null;
             CancelRecovery();
             editing=null;
             if(saveLabel)saveLabel.text="Save";
@@ -94,7 +99,7 @@ namespace ULRML
             preview=null;undo=null;hovering=null;lastSelector=null;lastMount=null;
             items.Clear();filtered.Clear();capacities.Clear();
         }
-        void OnDestroy(){FinishResize();if(root)Destroy(root.gameObject);}
+        void OnDestroy(){if(rows)rows.ResetRows();FinishResize();if(root)Destroy(root.gameObject);}
         internal void Cargo(LoadoutSelector menu,bool open)
         {
             if(root && preview?.MenuRoot==menu){CancelRecovery();CancelConfirmation();root.gameObject.SetActive(!open);}
@@ -109,6 +114,7 @@ namespace ULRML
                 FinishResize();
                 Position();
             }
+            MeasureHangar();
             if(!resizing && saveScaleAt>0 && Time.unscaledTime>=saveScaleAt)FinishResize();
             if(confirmation.Expired(Time.unscaledTime))CancelConfirmation();
             if(!ReferenceEquals(hovering,null) && (!hovering || !hovering.IsExpanded))DisplaySelection();
@@ -160,7 +166,8 @@ namespace ULRML
         }
         void DisplaySelection()
         {
-            hovering=null;
+            hovering=null;inspecting=null;
+            if(capacity)capacity.color=Green;
             if(!card || collapsed || preview==null || !root)return;
             try
             {
@@ -181,6 +188,7 @@ namespace ULRML
         void Show(int i,WeaponMount mount,bool hover)
         {
             var selector=preview.Slots[i];
+            capacity.color=Green;
             string heading=(hover?"PREVIEW":"EQUIPPED")+"   /   "+(i+1)+"   "+Menu.Station(selector).name;
             if(lastSelector==selector && lastMount==mount && station.text==heading && capacities.ContainsKey(selector))return;
             station.text=heading;

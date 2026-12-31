@@ -1,7 +1,7 @@
 {
   "id": "ULRML",
   "displayName": "Universally Less Restrictive Modded Loadouts",
-  "description": "Hangar preview with resizable panel and missing-rack recovery for local, Legacy and Spiny presets. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
+  "description": "Test build with two-row hangar stations, preset previews and local host ground service. Ctrl+Shift+X when parked at friendly supply. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
   "tags": [
     "Aircraft",
     "Weapons",
@@ -30,7 +30,7 @@
       "type": "plugin",
       "gameVersion": "0.35.4",
       "downloadUrl": null,
-      "hash": "sha256:60ea1771130ab9e9937ce15409656c4d9d5862374cde44aaf94f5503a9093cf7",
+      "hash": "sha256:bad64338de33c7e9634b884f998fa754128c4151190c2314c4bb904548c84494",
       "dependencies": [
         {
           "id": "com.nikkorap.blueprinter",

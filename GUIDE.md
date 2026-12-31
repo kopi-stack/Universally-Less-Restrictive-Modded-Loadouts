@@ -1,6 +1,6 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.6.0 | Nuclear Option 0.35.4 | Hangar preview**
+**ULRML 0.6.0 | Nuclear Option 0.35.4 | Ground service and hangar test**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
 
@@ -10,7 +10,23 @@ Use the minus and plus buttons beside the percentage to scale the panel by ten p
 
 The preferred range is 70–160%. The displayed value reflects the available space, including after you change resolution. The panel restores the preferred scale when it fits again. The preference is stored locally in **[NativeMenu] PanelScalePercent** in **BepInEx/config/ulrml.loadouts.cfg**. The game does not need to restart for changes made using the buttons or grip. The preference does not enter the multiplayer plan.
 
-This test build covers the ULRML payload and preset panel only. In-mission rearming is outside this preview. For multiplayer use the same build as your group.
+### Station rows and preset window
+
+With **[NativeMenu] TwoStationRows = true**, six or more visible stations wrap into two balanced rows. Four or five can wrap when a station has less than 170 units of width. Fewer than four stay in one row. The original layout stays in place for unsupported containers, insufficient space or an active Split Pylons menu. This does not split hardpoints, unlock paired pylons or change ammunition. A separate Hangar Presets installation can create another panel, so keep it disabled when using this window.
+
+Point to a preset name to see stores, fuel and unresolved IDs in the payload card. Loading still uses one click and runs the full layout and clearance checks. The **Presets** header button collapses just the list. The arrow folds the whole window. Visible CNO-Evil flare, chaff and decoy rows reserve space without altering countermeasure settings. Your preferred panel percentage still applies after temporary size limits.
+
+## Ground service
+
+1. Use a private solo mission first. Set **[Session] EnableWhenHosting = true**, leave **AuditOnly** off, then wait for the scan to finish. **[Service] Enabled = false** disables the shortcut and service fire guards after restarting.
+2. Park below 1 m/s, with weight on a wheel and a friendly operational resupply point in range. The host uses the game's rearm controller and checks the same supplier throughout. Press **Ctrl + Shift + X** with chat closed.
+3. **Quick Rearm** selects the current stores and estimates the price of missing rounds. **Quick Preset Swap** stages stores only. Unavailable IDs leave empty stations and a warning. Ambiguous IDs and changed layouts block confirmation. Manual changes use the left station list and right options. Click an option marked **[!]** for its reason.
+4. Review the entire proposed loadout. Asterisks show changes. Check the estimated net cost or credit, supply mass and timer before confirming. **Cancel**, **Esc**, the shortcut or loss of application focus stops the pending job. Moving 0.5 m from the opening point, reaching 1 m/s, losing wheel contact, losing resupply access or changing aircraft cancels service. A changed quote requires fresh confirmation.
+5. Wait for completion. Top-ups go through the game's rearm routine. Swaps use the host's network loadout setter. The game settles the actual difference in store value. The mod counts new ammunition mass after reusing matching rounds and updates the supplier. Estimate and actual cost can differ on custom packs. The base game can also rearm independently. Review ammunition and allocation after the operation.
+
+The timer uses four seconds plus three per changed station group, one per depleted ammunition group and one per 250 kg or fraction, up to 120 seconds of game time. No new client request protocol is enabled. Only the local host's aircraft can use this test build. Remote clients and dedicated servers cannot initiate service. Use matching builds, settings and packs for private tests. The host plan marker distinguishes this build from earlier 0.6.0 previews.
+
+The ground window does not apply fuel or livery changes. Swaps involving cargo, troops or nuclear stores require the hangar. Nuclear replenishment stays with the game's own controls. Aircraft without detectable wheel compression, unsupported station layouts and some third-party racks may be unavailable. Once native replacement starts, a failing third-party hook can leave a partial change. Check the log and respawn if the stations are inconsistent.
 
 ## Changes in 0.5.0
 
@@ -50,7 +66,7 @@ Every preset has a red **Delete** button. Imported rows have a separate **Hide**
 
 On the first enabled launch with an original 0.4.0 to 0.4.6 config where every stored AutoFitRacks switch is false, ULRML makes a backup beside the config named **ulrml.loadouts.cfg.pre-0.4.7.bak**. It enables those old switches once. Old configs with a mixture of true and false keep their choices. New aircraft start with the switch on. You can opt out per aircraft after upgrading. The Realistic and Unrestricted profiles keep their existing rules.
 
-The scanner separates internal and external stores, checks reference racks in one pass and indexes hangar stations by aircraft. Repeated menu lookups reuse those indexes until the loadout plan changes. The preset file format and keybindings are unchanged.
+The scanner separates internal and external stores, checks reference racks in one pass and indexes hangar stations by aircraft. Repeated menu lookups reuse those indexes until the loadout plan changes. The preset file format is unchanged.
 
 ## Install and first run
 
@@ -60,7 +76,7 @@ The scanner separates internal and external stores, checks reference racks in on
 4. In **BepInEx/config/ulrml.loadouts.cfg**, set **EnableWhenHosting = true** under **[Session]** for solo and local hosting. Restart after changes. Existing host preferences carry over. New installations default to off. **[General] AuditOnly = true** generates the report without applying additions or menu patches.
 5. Use a private mission and a disposable preset first. Check doors, firing, model removal and rearming before sharing a loadout.
 
-Older [Hangar] planner settings have no effect. There are no new keybinds. Use [NativeMenu] SafeTooltips for incomplete projectile descriptions.
+Older [Hangar] planner settings have no effect. Ground service uses Ctrl + Shift + X. Use [NativeMenu] SafeTooltips for incomplete projectile descriptions.
 
 ## Payload and presets
 
