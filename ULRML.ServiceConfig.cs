@@ -18,7 +18,7 @@ namespace ULRML
             serviceArea=Config.Bind(group,"Area",ServiceArea.AirbaseOrPoint,
                 "AirbaseOrPoint uses an operational friendly airbase first, then a nearby supply point. PointOnly restores short range service.");
             parkingSpeed=Config.Bind(group,"MaxSpeedMps",1f,new ConfigDescription(
-                "Speed must stay below this many metres per second with weight on a wheel.",new AcceptableValueRange<float>(0.1f,2.5f)));
+                "Speed must stay below this many metres per second while parked.",new AcceptableValueRange<float>(0.1f,2.5f)));
             parkingTolerance=Config.Bind(group,"MovementToleranceMetres",0.5f,new ConfigDescription(
                 "Cancel after moving this far from the opening position, in metres.",new AcceptableValueRange<float>(0.1f,5f)));
             serviceTime=Config.Bind(group,"TimePercent",100,new ConfigDescription(

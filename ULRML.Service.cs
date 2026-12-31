@@ -101,7 +101,6 @@ namespace ULRML
             internal readonly Aircraft Plane;
             readonly Player pilot;
             readonly FactionHQ faction;
-            readonly LandingGear[] gear;
             readonly WeaponManager manager;
             readonly HardpointSet[] sets,live;
             readonly Loadout original;
@@ -135,7 +134,6 @@ namespace ULRML
                 faction=a.NetworkHQ;
                 manager=a.weaponManager;
                 original=manager.GetCurrentLoadout();
-                gear=a.GetComponentsInChildren<LandingGear>(true);
                 live=manager.hardpointSets;
                 sets=a.definition.unitPrefab.GetComponentInChildren<WeaponManager>(true).hardpointSets;
                 before=original.mounts.Select(m=>m.WeaponMount).ToArray();
@@ -168,9 +166,6 @@ namespace ULRML
                     return "Aircraft or loadout changed.";
                 if(sets.Length==0 || sets.Length!=live.Length || before.Length!=sets.Length)
                     return "Unsupported station layout. Use the hangar.";
-                bool contact=false;
-                foreach(var g in gear)
-                    if(g && g.isActiveAndEnabled && g.WeightOnWheel(0f)){contact=true;break;}
                 var controller=faction.RearmMissionController;
                 if(opening)
                 {
@@ -197,7 +192,7 @@ namespace ULRML
                         point.GetComponent<Rearmer>()==supplier;
                 }
                 var reason=ServiceRules.Gate(Plane.IsHost && Plane.IsServer,Plane.Player==pilot,
-                    Plane.IsLanded() && (usingBase || Plane.radarAlt<=1),contact,Plane.speed,near,active,
+                    Plane.IsLanded() && (usingBase || Plane.radarAlt<=1),Plane.speed,near,active,
                     !FastMath.InRange(Plane.GlobalPosition(),origin,moveLimit),maxSpeed,
                     usingBase ? ServiceArea.AirbaseOnly : area);
                 if(reason!=null)return reason;

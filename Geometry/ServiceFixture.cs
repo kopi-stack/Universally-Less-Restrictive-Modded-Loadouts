@@ -33,7 +33,6 @@ class Obj
 }
 struct GlobalPosition { public float pos; }
 class FastMath { public static bool InRange(GlobalPosition a,GlobalPosition b,float r)=>Math.Abs(a.pos-b.pos)<r; }
-class LandingGear:Obj { public bool compressed=true; public bool WeightOnWheel(float t)=>compressed; }
 class WeaponInfo:Obj { public bool cargo=false,troops=false,nuclear=false; public float massPerRound=20,costPerRound=3; }
 class WeaponMount:Obj
 {
@@ -115,13 +114,12 @@ class Aircraft:Unit
     public WeaponManager weaponManager=new WeaponManager();
     public Player Player=new Player();
     public Definition definition=new Definition();
-    public LandingGear gear=new LandingGear();
     public List<WeaponStation> weaponStations=new List<WeaponStation>();
     public bool IsHost=true,IsServer=true;
     public float radarAlt=0,speed=0;
     public int writes;
-    public bool IsLanded()=>true;
-    public T[] GetComponentsInChildren<T>(bool all) where T:class=>new T[]{gear as T};
+    public bool landed=true;
+    public bool IsLanded()=>landed;
     public Loadout loadout=>weaponManager.current;
     public Loadout Networkloadout
     {
@@ -147,7 +145,7 @@ namespace ULRML
         static void Assert(bool ok,string why){if(!ok)throw new Exception(why);}
         public static int Run()
         {
-            const int total=36;
+            const int total=38;
             for(int test=0;test<total;test++)
             {
                 UnityEngine.Time.time=1;
@@ -183,7 +181,7 @@ namespace ULRML
                     case 22:area=ServiceArea.PointOnly;break;
                     case 23:field.radius=0;break;
                     case 24:field.center=null;break;
-                    case 25:a.gear.compressed=false;break;
+                    case 25:a.landed=false;break;
                     case 26:a.speed=0.6f;break;
                     case 27:area=ServiceArea.AirbaseOnly;a.NetworkHQ.fields.Clear();
                         a.NetworkHQ.RearmMissionController=new Controller();r.position=a.position;
@@ -191,6 +189,7 @@ namespace ULRML
                     case 28:a.NetworkHQ.fields.Insert(0,new Airbase{CurrentHQ=a.NetworkHQ,radius=5});break;
                     case 29:a.position=90;a.speed=1.1f;break;
                     case 35:area=ServiceArea.AirbaseOnly;a.radarAlt=1.1f;break;
+                    case 36:area=ServiceArea.AirbaseOnly;a.radarAlt=2.5f;break;
                 }
                 var b=new ServiceBay(a,area,test==26?0.5f:test==29?1.5f:1f,test==29?2f:0.5f,test==29?50:100);
                 if(test>=19 && test<=27)
@@ -210,7 +209,7 @@ namespace ULRML
                     case 3:a.speed=1;break;
                     case 4:a.position=0.6f;break;
                     case 5:r.position=40;break;
-                    case 6:a.gear.compressed=false;break;
+                    case 6:a.landed=false;break;
                     case 7:a.IsHost=false;break;
                     case 8:r.attachedUnit.disabled=true;break;
                     case 9:r.attachedUnit.NetworkHQ=new FactionHQ();break;
@@ -227,10 +226,11 @@ namespace ULRML
                     case 32:field.disabled=true;break;
                     case 33:a.NetworkHQ.fields.Clear();break;
                     case 34:a.Player.Allocation=0;break;
+                    case 37:a.landed=false;break;
                 }
                 string result=b.Commit();
                 b.Commit();
-                bool shouldWrite=test==1 || test==17 || test==18 || test==28 || test==29 || test==35;
+                bool shouldWrite=test==1 || test==17 || test==18 || test==28 || test==29 || test==35 || test==36;
                 Assert(r.requests==(test==0?1:0) && a.writes==(shouldWrite?1:0),"case "+test+" "+result);
                 Assert(r.Capacity==(test==1?40: test==11?20:80),"capacity "+test);
                 if(test==18)Assert(groups[0].mount.WeaponMount==old,"base rearm retained existing rack");

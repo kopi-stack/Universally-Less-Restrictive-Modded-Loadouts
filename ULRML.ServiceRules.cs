@@ -11,12 +11,12 @@ namespace ULRML
             return ctrl==actualCtrl && shift==actualShift && alt==actualAlt;
         }
 
-        internal static string Gate(bool host, bool pilot, bool landed, bool compressed, float speed,
+        internal static string Gate(bool host, bool pilot, bool landed, float speed,
             bool inRange, bool operational, bool moved,float speedLimit=1f,ServiceArea area=ServiceArea.PointOnly)
         {
             if(!host) return "Only the solo pilot or the local host can change loadout.";
             if(!pilot) return "Local pilot and aircraft required.";
-            if(!landed || !compressed) return "Land with weight on the wheels.";
+            if(!landed) return "Land and stop before servicing.";
             if(!(speed>=0 && speed<speedLimit))return "Park below "+speedLimit.ToString("0.##")+" m/s.";
             if(moved)return "Aircraft moved from its parking position.";
             if(!inRange)

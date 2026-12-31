@@ -1,7 +1,7 @@
 {
   "id": "ULRML",
   "displayName": "Universally Less Restrictive Modded Loadouts",
-  "description": "ULRML 0.6.0 test with configurable ground service across friendly airbases, remappable shortcuts, two-row hangar stations and preset previews. Solo or host pilot for ground service.",
+  "description": "ULRML 0.6.0 test with parked service using the game's landed status, no wheel sensor required. Includes airbase service, configurable shortcuts and two-row hangar stations.",
   "tags": [
     "Aircraft",
     "Weapons",
@@ -30,7 +30,7 @@
       "type": "plugin",
       "gameVersion": "0.35.4",
       "downloadUrl": null,
-      "hash": "sha256:56add245c4835ee58aca556cddce32f95f3fb22f7c6df2b3523fc7fc17092fdb",
+      "hash": "sha256:6e111b93502137ec6884af762550225f806b018e3aa46e42454293b1e9a30ff7",
       "dependencies": [
         {
           "id": "com.nikkorap.blueprinter",

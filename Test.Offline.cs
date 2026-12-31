@@ -614,10 +614,10 @@ class Test
                     (actual&1)!=0,(actual&2)!=0,(actual&4)!=0)==(actual==required);
             Check(correct,"shortcut modifiers "+required);
         }
-        Check(ServiceRules.Gate(true,true,true,true,0.99f,true,true,false)==null,"parked on wheels");
-        for(int i=0;i<8;i++)
-            Check(ServiceRules.Gate(i!=0,i!=1,i!=2,i!=3,i==4?1:0,i!=5,i!=6,i==7)!=null,"service gate "+i);
-        Check(ServiceRules.Gate(true,true,true,true,float.NaN,true,true,false)!=null,"invalid speed");
+        Check(ServiceRules.Gate(true,true,true,0.99f,true,true,false)==null,"parked without a gear sensor");
+        for(int i=0;i<7;i++)
+            Check(ServiceRules.Gate(i!=0,i!=1,i!=2,i==3?1:0,i!=4,i!=5,i==6)!=null,"service gate "+i);
+        Check(ServiceRules.Gate(true,true,true,float.NaN,true,true,false)!=null,"invalid speed");
         Check(ServiceRules.Resources(20,20,55,55)==null,"exact funds and stock");
         Check(ServiceRules.Resources(-5,0,0,1)==null,"credit on removal");
         Check(ServiceRules.Resources(21,20,0,1)!=null,"insufficient funds");

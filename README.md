@@ -8,7 +8,7 @@ ULRML lets compatible aircraft use more of the racks already installed in your g
 
 ## Change loadout while parked
 
-In solo play or as the host pilot, park on your wheels below 1 m/s anywhere inside an operational friendly airbase. Outside a base, you can still park next to a friendly supply point. Press **Ctrl + Shift + X**. Choose **Quick Rearm**, **Quick Preset Swap** or a station. Review the proposed stores, price, supply and time, then confirm. Stay parked until complete. See the [service limits](GUIDE.md#ground-service) before first use.
+In solo play or as the host pilot, park below 1 m/s anywhere inside an operational friendly airbase. Outside a base, you can still park next to a friendly supply point. Press **Ctrl + Shift + X**. Choose **Quick Rearm**, **Quick Preset Swap** or a station. Review the proposed stores, price, supply and time, then confirm. Stay parked until complete. See the [service limits](GUIDE.md#ground-service) before first use.
 
 Edit **[Service]** and **[Service.Keybinds]** in `BepInEx/config/ulrml.loadouts.cfg` after the first launch. See [service settings](GUIDE.md#service-settings) for area modes, keys, timing, movement and window size.
 

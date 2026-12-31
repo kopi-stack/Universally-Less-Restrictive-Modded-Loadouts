@@ -2,9 +2,11 @@
 
 ## In-game checks still required
 
+- [ ] Park an aircraft with no gear compression signal at a friendly base. Verify that the window opens and servicing succeeds without a wheel check.
+
 - [ ] Launch once and check [Service] and [Service.Keybinds] in the existing config. Confirm existing hangar scale, presets and per-aircraft settings are retained.
 - [ ] Park near the edge of a friendly airbase, far from supply trucks. Try a conventional swap and Quick Rearm independently. Check the quoted cost and the actual allocation. Verify nearby truck inventory stays unchanged.
-- [ ] Check a disabled or captured base, a wheel-off hover and a position just outside the base without a supply vehicle. Each must reject base servicing.
+- [ ] Check a disabled or captured base, an aircraft above the game’s landing threshold and a position just outside the base without a supply vehicle. Each must reject base servicing.
 - [ ] Verify PointOnly restores the previous range check. Test AirbaseOnly next to a truck outside a base. Check the default mode allows that truck.
 - [ ] Try a spare key combination and a 50 percent timer. Check right and left modifiers, chat focus, optional preset and refill keys, cancellation and mouse control.
 
