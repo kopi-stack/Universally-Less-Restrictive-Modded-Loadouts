@@ -317,6 +317,35 @@ class Test
         }
         Check(target.weaponOptions.SequenceEqual(new[]{anchor}) && donor.weaponOptions.SequenceEqual(new[]{sam}),"alias shutdown restores original racks");
     }
+    static void PanelSizingTests()
+    {
+        Check(PanelSizing.Limit(-20)==70 && PanelSizing.Limit(500)==160,"panel preference bounds");
+        Check(PanelSizing.Limit(125)==125,"continuous sizing retains intermediate percentages");
+        Check(PanelSizing.Drag(1,70,94,470)==120,"drag down-left enlarges panel");
+        Check(PanelSizing.Drag(1,-70,-94,470)==80,"drag up-right shrinks panel");
+        Check(PanelSizing.Drag(1,0,0,472)==100,"no drift without movement");
+        Check(PanelSizing.Drag(1,1000,1000,472)==160 && PanelSizing.Drag(1,-500,-500,472)==70,"drag stops at bounds");
+        var normal=PanelSizing.Fit(1920,1080,474,100,0,0);
+        Check(normal.Scale==1 && normal.X==0 && normal.Y==0,"reset keeps default panel on screen");
+        var folded=PanelSizing.Fit(1280,720,32,160,0,0);
+        var open=PanelSizing.Fit(1280,720,474,160,0,0);
+        Check(folded.Scale==1.6f && open.Scale<folded.Scale && open.Scale>1,"expanded panel respects height");
+        Check(PanelSizing.Fit(1920,1080,474,160,0,0).Scale==1.6f,"larger canvas restores full preference");
+        bool inside=true;
+        foreach(int width in new[]{300,640,1280,1920,3440})
+        foreach(int height in new[]{240,480,720,1080,1440})
+        foreach(int panel in new[]{32,215,329,474})
+        foreach(int percent in new[]{70,100,117,160})
+        foreach(int x in new[]{-5000,0,5000})
+        foreach(int y in new[]{-5000,0,5000})
+        {
+            var fit=PanelSizing.Fit(width,height,panel,percent,x,y);
+            float right=width-14+fit.X,top=height*.5f+fit.Y+panel*fit.Scale*.5f;
+            inside&=fit.Scale>0 && right<=width-7.99f && right-fit.Scale*PanelSizing.Width>=7.99f &&
+                top<=height-7.99f && top-panel*fit.Scale>=7.99f;
+        }
+        Check(inside,"3,600 canvas, size, content and drag combinations keep controls in bounds");
+    }
     static void UpdateTests()
     {
         var aliases=new Compatibility();
@@ -544,6 +573,7 @@ class Test
     static void Main(string[] args)
     {
         ProfileTests.Run();
+        PanelSizingTests();
         UpdateTests();
         PickerTests();
         PresetTests();

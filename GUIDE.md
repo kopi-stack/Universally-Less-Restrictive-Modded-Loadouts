@@ -1,8 +1,16 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.5.0 | Nuclear Option 0.35.4 | Pre-release**
+**ULRML 0.6.0 | Nuclear Option 0.35.4 | Hangar preview**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
+
+## Resize the ULRML hangar panel
+
+Use the minus and plus buttons beside the percentage to scale the panel by ten percentage points at a time. Click the percentage to reset it to 100%. For finer control, drag the **//** grip down and left to enlarge the panel, or up and right to shrink it. Drag the title area to move the panel. The rightmost button folds or expands the panel.
+
+The preferred range is 70–160%. The displayed value reflects the available space, including after you change resolution. The panel restores the preferred scale when it fits again. The preference is stored locally in **[NativeMenu] PanelScalePercent** in **BepInEx/config/ulrml.loadouts.cfg**. The game does not need to restart for changes made using the buttons or grip. The preference does not enter the multiplayer plan.
+
+This test build covers the ULRML payload and preset panel only. In-mission rearming is outside this preview. For multiplayer use the same build as your group.
 
 ## Changes in 0.5.0
 

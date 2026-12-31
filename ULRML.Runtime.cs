@@ -14,6 +14,7 @@ namespace ULRML
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> AiUsesAdded,ShowHidden,BlockTouching;
         internal static bool CapacityHints,HideDuplicates;
+        internal static ConfigEntry<int> PanelPercent;
         internal static bool Strict => active && !active.audit && active.strictNetwork && !active.quitting;
         internal static bool RequiresPeers => Strict && active.hostOptIn;
         internal static string CurrentPlan => Strict && !active.dirty && !active.pending && active.fitting==null ? active.signature : null;
@@ -44,6 +45,9 @@ namespace ULRML
         partial void ConfigureRuntime()
         {
             Log=Logger;
+            PanelPercent=Config.Bind("NativeMenu","PanelScalePercent",PanelSizing.Default,
+                new ConfigDescription("Preferred ULRML hangar panel size. Click the percentage to reset.",
+                    new AcceptableValueRange<int>(PanelSizing.Minimum,PanelSizing.Maximum)));
             cards=Switch("NativeMenu","PayloadCard",true,"Show the selected or hovered payload and the maximum listed quantity per mount.");
             presets=Switch("NativeMenu","PresetPanel",true,"Show the right-hand aircraft presets panel. Disable standalone Loadout Presets first.");
             readOld=Switch("NativeMenu","ReadLegacyPresets",true,"List saved Loadout Presets and Spiny entries read-only.");

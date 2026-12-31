@@ -1,4 +1,12 @@
-# ULRML 0.5.0 verification
+# ULRML 0.6.0 hangar preview
+
+## Hangar sizing in game
+
+- [ ] Verify the log shows ULRML 0.6.0. Use the minus and plus buttons to check readability and click the percentage to reset.
+- [ ] Drag the lower-left grip in both directions. Ensure the panel follows the pointer and stays reachable when moved against each screen edge.
+- [ ] Try a smaller window, then restore the original resolution. Fold and reopen the panel. Verify the scale is retained across aircraft and after restarting.
+- [ ] Check the payload card, name field, scrolling, Edit, Hide, Delete and cargo manager at both size limits. Confirm resizing cannot accept a pending delete or overwrite.
+
 
 ## Offline
 
@@ -44,7 +52,7 @@ Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses t
 
 ## Private flight before multiplayer
 
-- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.5.0 and patch errors.
+- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.6.0 and patch errors.
 - [ ] Wait for the first scan. Check Compatibility.tsv for expected rejections and Session.txt for the active count. Restart with identical packs and compare cached pair counts and plan ID.
 - [ ] Confirm normal aircraft selection, no custom planner, correct native dropdown selection, hide / restore, quantity hints and recovery after hovering over Undertow DCB200 or DCB500.
 - [ ] Try a heater bay, a tip rail and a conventional internal bay. Cycle gear, flaps and doors. Fire every store, check for residual models, then rearm and reload a disposable preset.

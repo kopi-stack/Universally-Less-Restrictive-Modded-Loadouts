@@ -16,6 +16,15 @@ namespace ULRML
         public void OnDrag(PointerEventData e){if(panel)panel.MoveBy(e.delta);}
     }
 
+    internal sealed class PanelResizeGrip : MonoBehaviour,IBeginDragHandler,IDragHandler,IEndDragHandler
+    {
+        internal LoadoutPanel panel;
+        public void OnBeginDrag(PointerEventData e){if(panel)panel.BeginResize(e.pressPosition);}
+        public void OnDrag(PointerEventData e){if(panel)panel.ResizeTo(e.position);}
+        public void OnEndDrag(PointerEventData e){if(panel)panel.FinishResize();}
+        void OnDisable(){if(panel)panel.FinishResize();}
+    }
+
     internal sealed partial class LoadoutPanel : MonoBehaviour
     {
         Preview preview;
@@ -72,6 +81,7 @@ namespace ULRML
         }
         internal void Close()
         {
+            FinishResize();
             CancelRecovery();
             editing=null;
             if(saveLabel)saveLabel.text="Save";
@@ -82,7 +92,7 @@ namespace ULRML
             preview=null;undo=null;hovering=null;lastSelector=null;lastMount=null;
             items.Clear();filtered.Clear();capacities.Clear();
         }
-        void OnDestroy(){if(root)Destroy(root.gameObject);}
+        void OnDestroy(){FinishResize();if(root)Destroy(root.gameObject);}
         internal void Cargo(LoadoutSelector menu,bool open)
         {
             if(root && preview?.MenuRoot==menu){CancelRecovery();CancelConfirmation();root.gameObject.SetActive(!open);}
@@ -91,7 +101,13 @@ namespace ULRML
         {
             if(!root || !root.gameObject.activeSelf || preview==null)return;
             if(!preview.MenuRoot){Close();return;}
-            if(screen!=new Vector2(Screen.width,Screen.height))Position();
+            if(canvas && (screen!=new Vector2(Screen.width,Screen.height) ||
+                canvasSize!=((RectTransform)canvas.transform).rect.size))
+            {
+                FinishResize();
+                Position();
+            }
+            if(!resizing && saveScaleAt>0 && Time.unscaledTime>=saveScaleAt)FinishResize();
             if(confirmation.Expired(Time.unscaledTime))CancelConfirmation();
             if(!ReferenceEquals(hovering,null) && (!hovering || !hovering.IsExpanded))DisplaySelection();
         }
@@ -349,7 +365,7 @@ namespace ULRML
                 Plugin.WarnOnce("Preset "+preview.Id+" / "+p.Source+" / "+p.Name+
                     " missing "+String.Join(", ",missing.Select(i=>(i+1)+"="+p.Keys[i]).ToArray()));
             }
-            catch(Exception e){Message(e.Message,true);Plugin.Log.LogWarning("Preset: "+e.Message);}
+            catch(Exception e){Message(e.Message,true);Plugin.WarnOnce("Preset: "+e.Message);}
             finally
             {
                 applying=false;

@@ -1,7 +1,7 @@
 {
   "id": "ULRML",
   "displayName": "Universally Less Restrictive Modded Loadouts",
-  "description": "Optional support for legacy aircraft IDs and SAM racks, preset renaming, hover capacities and duplicate row filtering. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
+  "description": "Local hangar preview with resizable ULRML payload and preset panel. Disable standalone Loadout Presets, MoreLoadouts, MWCMA and Universal EA.",
   "tags": [
     "Aircraft",
     "Weapons",
@@ -25,12 +25,12 @@
   "artifacts": [
     {
       "fileName": "ULRML.dll",
-      "version": "0.5.0.0",
+      "version": "0.6.0.0",
       "category": "preRelease",
       "type": "plugin",
       "gameVersion": "0.35.4",
-      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.5.0.0/ULRML.dll",
-      "hash": "sha256:ec5beba0e400a4091142ec8440025a4714d8ef1d19d5e340791a407584c27a69",
+      "downloadUrl": null,
+      "hash": "sha256:448e9118975e42eb790cf25e508014a2ffda1f994e50a05e809c4638b1f232f9",
       "dependencies": [
         {
           "id": "com.nikkorap.blueprinter",

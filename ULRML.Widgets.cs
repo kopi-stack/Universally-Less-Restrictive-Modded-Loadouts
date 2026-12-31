@@ -10,7 +10,7 @@ namespace ULRML
 {
     internal sealed partial class LoadoutPanel
     {
-        const int W=350, RowHeight=36, Visible=5;
+        const int W=PanelSizing.Width, RowHeight=36, Visible=5;
         static readonly Color Panel=new Color(.05f,.07f,.08f,.94f),Field=new Color(.11f,.13f,.15f),
             Row=new Color(.14f,.17f,.19f),Alt=new Color(.12f,.145f,.165f),Box=new Color(.24f,.31f,.34f),
             Green=new Color(.30f,.62f,.40f),Red=new Color(.62f,.22f,.20f),Amber=new Color(.85f,.55f,.24f),
@@ -23,7 +23,13 @@ namespace ULRML
         TMP_InputField input;
         Button undoButton,keepButton,hiddenButton;
         TMP_Text hiddenLabel;
-        Vector2 offset,screen;
+        Vector2 offset,screen,canvasSize,dragOrigin;
+        RectTransform grip;
+        TMP_Text scaleText;
+        Button smaller,larger;
+        int preferred;
+        bool resizing;
+        float actualScale,dragScale,dragHeight,dragTop,dragRight,saveScaleAt;
         sealed class CellRow
         {
             internal RectTransform rect;
@@ -106,6 +112,7 @@ namespace ULRML
         void Build(TMP_FontAsset face)
         {
             font=face;
+            preferred=PanelSizing.Limit(Plugin.PanelPercent.Value);
             canvas=GetComponentInParent<Canvas>().rootCanvas;
             root=Rect(transform,"ULRML • Loadout",0,0,W,472);
             root.gameObject.SetActive(false);
@@ -115,9 +122,14 @@ namespace ULRML
             Fill(bar,Row);
             bar.gameObject.AddComponent<PanelGrip>().panel=this;
             Fill(Rect(bar,"Accent",0,0,4,32),Green).raycastTarget=false;
-            Text(bar,"LOADOUT",12,0,120,32,17,Ink);
-            Text(bar,"ULRML   /   "+Plugin.Release,144,0,154,32,13,Dim,TextAlignmentOptions.MidlineRight);
-            var toggle=ButtonAt(bar,"−",W-42,3,38,26,Box,()=>{
+            Text(bar,"LOADOUT",10,0,84,32,16,Ink);
+            Text(bar,"ULRML "+Plugin.Release,96,0,74,32,11,Dim,TextAlignmentOptions.Midline);
+            smaller=ButtonAt(bar,"-",174,3,30,26,Box,()=>StepSize(-10));
+            var reset=ButtonAt(bar,"100%",207,3,59,26,Box,()=>SetSize(PanelSizing.Default));
+            scaleText=reset.GetComponentInChildren<TMP_Text>(true);
+            scaleText.fontSize=14;
+            larger=ButtonAt(bar,"+",269,3,30,26,Box,()=>StepSize(10));
+            var toggle=ButtonAt(bar,"^",W-42,3,38,26,Box,()=>{
                 CancelConfirmation();collapsed=!collapsed;Position();DisplaySelection();
             });
             fold=toggle.GetComponentInChildren<TMP_Text>(true);
@@ -186,7 +198,11 @@ namespace ULRML
                 row.deleteLabel.fontSize=14;
             }
             list.onValueChanged.AddListener(_=>DrawRows());
-            status=Text(root,"",10,430,330,36,13,Dim,TextAlignmentOptions.MidlineLeft,true);
+            status=Text(root,"",35,430,305,36,13,Dim,TextAlignmentOptions.MidlineLeft,true);
+            grip=Rect(root,"Resize",4,0,26,26);
+            Fill(grip,Box);
+            Text(grip,"//",0,0,26,26,15,Ink,TextAlignmentOptions.Midline);
+            grip.gameObject.AddComponent<PanelResizeGrip>().panel=this;
         }
         void UpdateActions()
         {
@@ -243,26 +259,74 @@ namespace ULRML
             offset+=delta/Mathf.Max(.01f,canvas.scaleFactor);
             Position();
         }
+        void StepSize(int step)
+        {
+            int current=Mathf.RoundToInt(actualScale*100);
+            SetSize(step<0?current+step:preferred+step);
+        }
+        void SetSize(int percent)
+        {
+            percent=PanelSizing.Limit(percent);
+            if(preferred==percent)return;
+            CancelConfirmation();
+            preferred=percent;
+            saveScaleAt=Time.unscaledTime+.5f;
+            Position();
+        }
+        internal void BeginResize(Vector2 pointer)
+        {
+            if(collapsed || !root || !canvas)return;
+            CancelConfirmation();
+            dragOrigin=pointer;
+            dragScale=actualScale;
+            dragHeight=root.sizeDelta.y;
+            dragTop=offset.y+dragHeight*actualScale/2;
+            dragRight=offset.x;
+            resizing=true;
+        }
+        internal void ResizeTo(Vector2 pointer)
+        {
+            if(!resizing || !canvas)return;
+            var delta=(pointer-dragOrigin)/Mathf.Max(.01f,canvas.scaleFactor);
+            SetSize(PanelSizing.Drag(dragScale,-delta.x,-delta.y,dragHeight));
+        }
+        internal void FinishResize()
+        {
+            resizing=false;
+            if(saveScaleAt<=0)return;
+            saveScaleAt=0;
+            try{Plugin.PanelPercent.Value=preferred;}
+            catch(Exception ex){Plugin.WarnOnce("Unable to save panel size: "+ex.Message);}
+        }
         void Position()
         {
             screen=new Vector2(Screen.width,Screen.height);
             bool saves=book!=null && !collapsed;
             details.gameObject.SetActive(card && !collapsed);
             controls.gameObject.SetActive(saves);
-            fold.text=collapsed?"+":"−";
+            fold.text=collapsed?"v":"^";
             float y=38+(card && !collapsed?145:0);
             controls.anchoredPosition=new Vector2(10,-y);
             if(saves)y+=249;
             status.gameObject.SetActive(!collapsed && (saves || !string.IsNullOrEmpty(status.text)));
-            status.rectTransform.anchoredPosition=new Vector2(10,-y);
-            float h=collapsed?32:y+(status.gameObject.activeSelf?42:0);
+            status.rectTransform.anchoredPosition=new Vector2(35,-y);
+            float h=collapsed?32:y+(status.gameObject.activeSelf?42:32);
+            grip.gameObject.SetActive(!collapsed);
+            grip.anchoredPosition=new Vector2(4,30-h);
             root.sizeDelta=new Vector2(W,h);
             var area=((RectTransform)canvas.transform).rect;
-            float scale=Mathf.Min(1,(area.height-20)/h,(area.width-20)/W);
-            root.localScale=Vector3.one*scale;
-            float edge=Mathf.Max(0,(area.height-h*scale)/2-6);
-            offset.x=Mathf.Clamp(offset.x,W*scale-area.width+20,6);
-            offset.y=Mathf.Clamp(offset.y,-edge,edge);
+            canvasSize=area.size;
+            if(area.width<=0 || area.height<=0)return;
+            var fit=PanelSizing.Fit(area.width,area.height,h,preferred,offset.x,offset.y);
+            if(resizing)
+                fit=PanelSizing.Fit(area.width,area.height,h,preferred,dragRight,dragTop-h*fit.Scale/2);
+            actualScale=fit.Scale;
+            root.localScale=Vector3.one*actualScale;
+            offset=new Vector2(fit.X,fit.Y);
+            int shown=Mathf.RoundToInt(actualScale*100);
+            scaleText.text=shown+"%";
+            smaller.interactable=shown>PanelSizing.Minimum;
+            larger.interactable=preferred<PanelSizing.Maximum && actualScale+.001f>=preferred/100f;
             // The aircraft menu can be inset. Anchor to the actual canvas edge.
             var canvasRect=(RectTransform)canvas.transform;
             var edgePoint=canvasRect.TransformPoint(new Vector3(area.xMax-14+offset.x,area.center.y+offset.y,0));
