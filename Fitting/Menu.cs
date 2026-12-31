@@ -150,6 +150,9 @@ namespace ULRML.Fit
         private static readonly FieldInfo Options = AccessTools.Field(typeof(WeaponSelector), "dropdownOptions");
 
         private static readonly FieldInfo Item = Options?.FieldType.GetGenericArguments().FirstOrDefault()?.GetField("Item2");
+        // DifferentValues and Empty both have a null mount. Only Empty accepts SetValue(null).
+        private static readonly FieldInfo OptionKind = Options?.FieldType.GetGenericArguments().FirstOrDefault()?.GetField("Item1");
+        internal static bool IsEmpty(object option) => option!=null && OptionKind?.GetValue(option)?.ToString()=="Empty";
         internal static WeaponMount MountOf(object option) => Item?.GetValue(option) as WeaponMount;
         internal static IList Choices(WeaponSelector selector) => Options.GetValue(selector) as IList;
         internal static TMP_Dropdown Dropdown(WeaponSelector selector) => DropdownOf(selector);

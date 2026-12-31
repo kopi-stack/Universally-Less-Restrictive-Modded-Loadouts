@@ -39,13 +39,15 @@ namespace ULRML
         {
             if(recovery==null)return;
             recovery=null;missing=null;
-            if(keepButton)keepButton.gameObject.SetActive(false);
+            if(recoveryBar)recoveryBar.gameObject.SetActive(false);
+            if(listTitle)listTitle.gameObject.SetActive(true);
+            if(undoButton)undoButton.gameObject.SetActive(true);
             if(hiddenButton)hiddenButton.gameObject.SetActive(hiddenCount>0);
             if(status)status.text="";
         }
-        void KeepCurrent()
+        void Recover(bool leaveEmpty)
         {
-            if(recovery!=null)Load(recovery,missing);
+            if(recovery!=null)Load(recovery,missing,leaveEmpty);
         }
         int selected;
         int activatedFrame=-1,endedFrame=-1;
@@ -113,7 +115,7 @@ namespace ULRML
         }
         internal void Changed(WeaponSelector selector)
         {
-            if(applying || !card || preview==null || !selector || !selector.gameObject.activeInHierarchy)return;
+            if(applying || preview==null || !selector || !selector.gameObject.activeInHierarchy)return;
             int i=preview.Slots.IndexOf(selector);
             if(i<0)return;
             CancelRecovery();
@@ -336,7 +338,7 @@ namespace ULRML
             }
             catch(Exception e){Message(e.Message,true);}
         }
-        void Load(Preset p,int[] keep=null)
+        void Load(Preset p,int[] approved=null,bool leaveEmpty=false)
         {
             if(p==null || preview==null || applying || (hiddenView && p!=undo))return;
             if(editing!=null)EndRename();
@@ -346,23 +348,25 @@ namespace ULRML
             {
                 applying=true;
                 var current=preview.Snapshot("Previous selection");
-                string note=preview.Apply(p,keep);
+                string note=preview.Apply(p,approved,leaveEmpty);
                 undo=p==undo?null:current;
                 undoButton.interactable=undo!=null;
                 Message(note=="Loaded "+p.Name?"Loaded "+book.Label(p):note);
             }
             catch(MissingStores gap)
             {
+                if(p==undo){Message("Undo unavailable. A previous rack is missing.",true);return;}
                 recovery=p;missing=gap.Indices;selected=missing[0];
                 string numbers=String.Join(", ",missing.Select(i=>(i+1).ToString()).ToArray());
-                if(numbers.Length<=25)
-                {
-                    hiddenButton.gameObject.SetActive(false);
-                    keepButton.gameObject.SetActive(true);
-                    Message("Keep current at "+numbers+" and load the rest?\n"+p.Keys[selected],true);
-                }
-                else Message("Too many missing stores. Check the game log.",true);
-                Plugin.WarnOnce("Preset "+preview.Id+" / "+p.Source+" / "+p.Name+
+                if(numbers.Length>20)numbers=String.Join(", ",missing.Take(4).Select(i=>(i+1).ToString()).ToArray())+
+                    " +"+(missing.Length-4)+" more";
+                listTitle.gameObject.SetActive(false);
+                hiddenButton.gameObject.SetActive(false);
+                undoButton.gameObject.SetActive(false);
+                emptyButton.interactable=gap.CanEmpty;
+                recoveryBar.gameObject.SetActive(true);
+                Message("Unavailable at "+numbers+"\n"+(gap.CanEmpty?p.Keys[selected]:"One station requires a payload."),true);
+                Plugin.WarnOnce("Preset "+preview.Id+" / "+(p.Legacy?p.Source:"Local")+" / "+p.Name+
                     " missing "+String.Join(", ",missing.Select(i=>(i+1)+"="+p.Keys[i]).ToArray()));
             }
             catch(Exception e){Message(e.Message,true);Plugin.WarnOnce("Preset: "+e.Message);}

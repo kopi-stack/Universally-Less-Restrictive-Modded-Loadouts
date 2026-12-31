@@ -69,6 +69,7 @@ namespace ULRML.Fit
         public static HardpointSet Station(WeaponSelector s)=>s.set;
         public static List<WeaponMount> Choices(WeaponSelector s)=>s.set.weaponOptions;
         public static WeaponMount MountOf(object m)=>(WeaponMount)m;
+        public static bool IsEmpty(object option)=>option==null;
     }
     class Library
     {
@@ -145,10 +146,65 @@ public class PreviewChecks
         rejected=false;
         try{preview.Apply(p,missing);}catch(InvalidOperationException ex){rejected=ex.Message.Contains("changed");}
         Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"newly available rack needs a fresh load");
-        var local=preview.Snapshot("Local");local.Keys[1]="absent";
+        var local=preview.Snapshot("Local");
+        local.Keys[0]="aa";local.Keys[1]="absent";local.Fuel=.45f;local.Livery="B";
+        int updates=menu.updates;
         rejected=false;
-        try{preview.Apply(local,new[]{1});}catch(InvalidOperationException ex){rejected=!(ex is MissingStores);}
-        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"strict local preset handling");
+        try{preview.Apply(local);}catch(MissingStores gap){rejected=gap.CanEmpty && gap.Indices.Length==1 && gap.Indices[0]==1;}
+        Check(rejected && updates==menu.updates && matched.SameLoad(preview.Snapshot("Check")),"missing local prompts without mutating");
+        preview.Apply(local,new[]{1},true);
+        Check(left.current==a && right.current==null && menu.fuelLevel.value==.45f && menu.liveryDropdown.value==1,
+            "empty only the missing local station and apply the rest");
+        Check(local.Keys[1]=="absent","recovery keeps original preset ID");
+        preview.Apply(matched);
+        Check(matched.SameLoad(preview.Snapshot("Restored")),"undo restores previous rack fuel and paint");
+        preview.Apply(local,new[]{1});
+        Check(left.current==a && right.current==b,"local keep current");
+        preview.Apply(matched);
+        right.set.weaponOptions.Remove(null);
+        rejected=false;
+        try{preview.Apply(local,new[]{1},true);}catch(MissingStores gap){rejected=!gap.CanEmpty;}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"missing empty option cannot force blank");
+        right.set.weaponOptions.Insert(0,null);
+        left.set.blocked=true;
+        rejected=false;
+        try{preview.Apply(local,new[]{1},true);}catch(InvalidOperationException e){rejected=e.Message.Contains("blocked");}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"blocked compatible station rolls back");
+        left.set.blocked=false;
+        menu.fail=true;
+        rejected=false;
+        try{preview.Apply(local,new[]{1},true);}catch(InvalidOperationException e){rejected=e.Message.Contains("Refuel failed");}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"failure after emptying restores previous preview");
+        local.Layout="changed";
+        rejected=false;
+        try{preview.Apply(local,new[]{1},true);}catch(InvalidOperationException e){rejected=e.Message.Contains("layout");}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"layout change still rejected");
+        local.Layout=matched.Layout;
+        right.set.weaponOptions.Add(new WeaponMount{jsonKey="absent"});
+        rejected=false;
+        try{preview.Apply(local,new[]{1},true);}catch(InvalidOperationException e){rejected=e.Message.Contains("changed");}
+        Check(rejected && matched.SameLoad(preview.Snapshot("Check")),"returned weapon cancels leave empty");
+        right.set.weaponOptions.RemoveAt(2);
+        foreach(string source in new[]{"Legacy","Spiny"})
+        {
+            p.Source=source;p.Keys[0]="aa";p.Keys[1]="retired";
+            preview.Apply(p,new[]{1},true);
+            Check(left.current==a && right.current==null,source+" skip retired store");
+            preview.Apply(matched);
+            p.Keys[0]="missing too";
+            rejected=false;
+            try{preview.Apply(p,new[]{1},true);}catch(MissingStores gap){rejected=gap.Indices.Length==2;}
+            Check(rejected && matched.SameLoad(preview.Snapshot("Check")),source+" new gap needs approval");
+            preview.Apply(p,new[]{0,1},true);
+            Check(left.current==null && right.current==null,source+" clear multiple stations");
+            preview.Apply(matched);
+        }
+        p.Keys[0]="aa";p.Keys[1]="bb";
+        b.hidden=true;
+        preview.Apply(p,new[]{1},true);
+        Check(left.current==a && right.current==null,"hidden optional rack can be skipped");
+        b.hidden=false;
+        preview.Apply(matched);
         bool typing=false;
         var mark=PresetFocus.Enter(true,ref typing);
         Check(typing && mark,"focus before chat checks");

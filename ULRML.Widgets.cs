@@ -21,7 +21,8 @@ namespace ULRML
         TMP_Text station,title,capacity,body,status,listTitle,empty,fold;
         ScrollRect list,description;
         TMP_InputField input;
-        Button undoButton,keepButton,hiddenButton;
+        Button undoButton,emptyButton,hiddenButton;
+        RectTransform recoveryBar;
         TMP_Text hiddenLabel;
         Vector2 offset,screen,canvasSize,dragOrigin;
         RectTransform grip;
@@ -130,7 +131,7 @@ namespace ULRML
             scaleText.fontSize=14;
             larger=ButtonAt(bar,"+",269,3,30,26,Box,()=>StepSize(10));
             var toggle=ButtonAt(bar,"^",W-42,3,38,26,Box,()=>{
-                CancelConfirmation();collapsed=!collapsed;Position();DisplaySelection();
+                CancelRecovery();CancelConfirmation();collapsed=!collapsed;Position();DisplaySelection();
             });
             fold=toggle.GetComponentInChildren<TMP_Text>(true);
             details=Rect(root,"Payload",10,38,W-20,139);
@@ -147,8 +148,11 @@ namespace ULRML
             hiddenButton=ButtonAt(controls,"Hidden",144,0,106,25,Box,ToggleHidden);
             hiddenLabel=hiddenButton.GetComponentInChildren<TMP_Text>(true);
             hiddenButton.gameObject.SetActive(false);
-            keepButton=ButtonAt(controls,"Keep current",144,0,106,25,Box,KeepCurrent);
-            keepButton.gameObject.SetActive(false);
+            recoveryBar=Rect(controls,"Unavailable stations",0,0,330,26);
+            emptyButton=ButtonAt(recoveryBar,"Leave empty",0,0,119,25,Green,()=>Recover(true));
+            ButtonAt(recoveryBar,"Keep current",123,0,125,25,Box,()=>Recover(false));
+            ButtonAt(recoveryBar,"Cancel",252,0,78,25,Box,CancelRecovery);
+            recoveryBar.gameObject.SetActive(false);
             undoButton=ButtonAt(controls,"Undo",255,0,75,25,Box,()=>Load(undo));
             var field=Rect(controls,"Name",0,30,215,28);
             var bg=Fill(field,Field);

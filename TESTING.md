@@ -10,7 +10,13 @@
 
 ## Offline
 
-Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. The preview fixture runs the production preset transaction against simulated selectors, including missing imported stores, stale approvals, chat focus state and a failed refuel after the model update. These tests do not instantiate Unity or a live network.
+Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. The preview fixture runs the production preset transaction against simulated selectors, including missing local and imported stores, stale approvals, chat focus state and a failed refuel after the model update. These tests do not instantiate Unity or a live network.
+
+## Missing rack recovery
+
+- [ ] Open a preset with an unavailable rack on an occupied station. Check that the prompt shows the station and makes no changes. Test Cancel, Leave empty and Keep current for a local, Legacy and Spiny preset.
+- [ ] Compare the valid weapons, intentionally empty stations, paint and fuel with the saved preset. Use Undo. Check that the source preset still contains the missing rack ID.
+- [ ] Test several unavailable stations, a hidden rack, a changed availability list and a linked pair. Verify the panel refuses an ambiguous ID, an altered layout and a station with no legal empty option.
 
 ## 0.5.0 in-game checks
 
@@ -47,7 +53,7 @@ Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses t
 - [ ] Back up the legacy configs. With standalone Loadout Presets disabled, verify both sources appear only for the matching aircraft. Check that neither original config changes.
 - [ ] At 1080p and your normal UI scale, try dragging, collapsing, wheel scrolling and typing. Check that filter typing does not activate hangar shortcuts. Open and close Cargo Manager Plus.
 - [ ] Hover a stock weapon, an added rack with a count hint, a jammer, an empty station and a description-less payload. Compare Qty and Max with that station's listed choices. Close the dropdown, cycle stations and inspect long descriptions.
-- [ ] Load a legacy row, undo, save a copy, restart, check paint and fuel, then try replace and delete confirmations. Verify plane switches clear undo and a missing pack never results in a partial load.
+- [ ] Load a legacy row, undo, save a copy, restart, check paint and fuel, then try replace and delete confirmations. Verify plane switches clear undo and a missing pack never results in an unconfirmed partial load.
 - [ ] Open a mission editor and a normal flight. Check that the panel only appears during aircraft selection.
 
 ## Private flight before multiplayer

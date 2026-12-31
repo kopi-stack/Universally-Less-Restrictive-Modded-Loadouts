@@ -12,10 +12,11 @@ namespace ULRML
     internal sealed class MissingStores : InvalidOperationException
     {
         internal readonly int[] Indices;
-        internal MissingStores(Preset p,List<int> gaps)
+        internal readonly bool CanEmpty;
+        internal MissingStores(Preset p,List<int> gaps,bool canEmpty)
             :base("Unavailable at "+(gaps[0]+1)+" - "+p.Keys[gaps[0]]+
                 (gaps.Count>1?" (+"+(gaps.Count-1)+" more)":""))
-        {Indices=gaps.ToArray();}
+        {Indices=gaps.ToArray();CanEmpty=canEmpty;}
     }
 
     // All reads and writes stay on the native selectors. No global weapon search or injection.
@@ -60,35 +61,39 @@ namespace ULRML
                 throw new InvalidOperationException("A mount has no save ID.");
             return p;
         }
-        internal string Apply(Preset target,int[] keep=null)
+        internal string Apply(Preset target,int[] approved=null,bool leaveEmpty=false)
         {
             if(target.Aircraft!=(target.Legacy?Unit:Id))throw new InvalidOperationException("Different aircraft.");
             var wanted=new WeaponMount[Slots.Count];
             var gaps=new List<int>();
+            bool canEmpty=true;
             string reason=target.Check(layout,Slots.Count,(i,key)=>{
                 int matches=0;
+                bool empty=false;
                 var set=Menu.Station(Slots[i]);
                 var entry=Fit.Library.Find(set);
                 foreach(object opt in Menu.Choices(Slots[i]))
                 {
                     var m=Menu.MountOf(opt);
-                    if(!m){if(key=="")return 1;continue;}
+                    if(!m){if(Menu.IsEmpty(opt))empty=true;continue;}
                     if(key=="" || m.jsonKey!=key || set?.weaponOptions==null || !set.weaponOptions.Contains(m))continue;
                     if(entry!=null && entry.addedSet.Contains(m) && Fit.Hidden.Has(entry,m))continue;
                     if(matches==0 || wanted[i]!=m)matches++;
                     wanted[i]=m;
                 }
-                // Collect missing imported weapons without letting a layout or ambiguity error through.
-                if(matches==0 && target.Legacy && key!=""){gaps.Add(i);return 1;}
+                if(key=="")return empty?1:0;
+                // Layout and ambiguity errors remain fatal. Collect every unavailable non-empty ID.
+                if(matches==0){gaps.Add(i);canEmpty&=empty;return 1;}
                 return matches;
             });
             if(reason!=null)throw new InvalidOperationException(reason);
-            if(gaps.Count!=0 && (keep==null || !gaps.SequenceEqual(keep)))
-                throw new MissingStores(target,gaps);
-            if(keep!=null && gaps.Count==0)throw new InvalidOperationException("Options changed. Select the preset again.");
+            if(gaps.Count!=0 && (approved==null || !gaps.SequenceEqual(approved) || (leaveEmpty && !canEmpty)))
+                throw new MissingStores(target,gaps,canEmpty);
+            if(approved!=null && gaps.Count==0)throw new InvalidOperationException("Options changed. Select the preset again.");
             var before=Slots.Select(s=>s.GetValue()).ToArray();
             foreach(int i in gaps)
             {
+                if(leaveEmpty){wanted[i]=null;continue;}
                 var current=before[i];
                 var station=Menu.Station(Slots[i]);
                 if(current && (station?.weaponOptions==null || !station.weaponOptions.Contains(current)))
@@ -126,7 +131,8 @@ namespace ULRML
                 }
                 throw;
             }
-            if(gaps.Count!=0)return "Kept "+gaps.Count+" station(s). Save a local copy to reuse."+
+            if(gaps.Count!=0)return "Loaded. "+(leaveEmpty?"Left empty":"Kept current")+" at "+
+                (gaps.Count<=4?String.Join(", ",gaps.Select(i=>(i+1).ToString()).ToArray()):gaps.Count+" stations")+"."+
                 (next<0 && target.Livery!=""?" Paint kept.":"");
             return next<0 && target.Livery!="" ? "Loaded. Current livery retained." : "Loaded "+target.Name;
         }

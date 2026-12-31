@@ -6,7 +6,7 @@
 
 ULRML lets compatible aircraft use more of the racks already installed in your game. Pick a weapon in the standard hangar, compare quantities for each mount and save a loadout for that aircraft. ULRML checks station limits and physical fit. It cannot guarantee that every combination will clear the airframe in flight.
 
-## Hangar preview
+## Hangar and preset recovery preview
 
 Use **–** or **+** in the ULRML panel header, or drag the **//** corner at the bottom left. Click the percentage to reset to 100%. Drag the title to reposition. The panel remembers your preferred size on this PC. If space is tight, it fits the available canvas. This preview leaves the base game menus unchanged and does not bind Ctrl+Shift+X.
 
@@ -30,7 +30,7 @@ ULRML saves weapon dimensions and fit results for each aircraft. Unchanged combi
 
 - **Compare payloads.** Hover over a weapon for its description and maximum quantity per mount. Use the arrows on the card to inspect other stations. Missing descriptions use available weapon data.
 - **Fit larger racks.** Balanced enables `AutoFitRacks` by default. You can opt out per aircraft. Upgrading an older all-off config may enable the switches once after making a backup. See the [migration notes](GUIDE.md#changes-in-047).
-- **Save a preset.** Enter a name and select **Save**. A second click confirms an overwrite. If an older preset refers to a missing weapon, review the affected stations before choosing **Keep current**.
+- **Save a preset.** Enter a name and select **Save**. A second click confirms an overwrite. If a local, Legacy or Spiny preset has missing weapons, review the station numbers. Choose **Leave empty** to clear those stations and load the rest, **Keep current** to preserve their current contents, or **Cancel**. **Undo** restores the previous preview.
 - **Remove a preset.** Select **Delete**, then **Confirm** within five seconds. Check the source and fuel percentage if names match. For imported presets, deletion blocks future imports of that entry, including later edits. **Hide** and **Restore** are reversible. The original config is untouched. [Recovery details](GUIDE.md#changes-in-048)
 
 ## Playing with friends
