@@ -67,36 +67,51 @@ namespace ULRML.Fit
         internal static IEnumerator Work(Dictionary<string,Plugin.Plan> plans)
         {
             Reset();
+            var total=Stopwatch.StartNew();
             var frame=Stopwatch.StartNew();
+            var load=Task.Run((Action)Saved.Load);
+            while(!load.IsCompleted)yield return null;
+            if(load.IsFaulted)throw load.Exception.GetBaseException();
+            frame.Restart();
             foreach(var mount in Encyclopedia.i.weaponMounts.Where(w=>w && w.prefab && !String.IsNullOrEmpty(w.jsonKey)).Distinct().ToArray())
             {
+                if(Plugin.CatalogueChanged)yield break;
                 try {Stores.Add(Fitting.Measure(mount));}
                 catch(Exception ex){Plugin.Log.LogWarning("Skipping mesh "+mount.jsonKey+" / "+ex.Message);}
-                if(frame.ElapsedMilliseconds>6){yield return null;frame.Restart();}
+                if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
             }
+            if(Plugin.CatalogueChanged)yield break;
             var byMount=Stores.ToDictionary(s=>s.mount);
             Slots=Fitting.Slots(Encyclopedia.i.aircraft,Stores);
-            Saved.Load();
             yield return null;
-            int cached=0,checkedPairs=0;
+            Saved.SaveWeapons();
+            Plugin.Log.LogInfo($"Weapon profiles: {Saved.Reused} reused, {Saved.Measured} measured. Catalogue ready in {total.ElapsedMilliseconds} ms.");
+            yield return null;
+            int cached=0,checkedPairs=0,warm=0,cold=0;
             var shapes=new Dictionary<Store,Shape>();
             var boundsWarnings=new Dictionary<(HardpointSet,WeaponMount),string>();
             frame.Restart();
             foreach(var craft in Slots.GroupBy(s=>s.craftKey))
             {
-                if(frame.ElapsedMilliseconds>6){yield return null;frame.Restart();}
+                if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
                 if(!plans.TryGetValue(craft.Key,out var p))continue;
+                if(Plugin.CatalogueChanged)break;
                 var own=craft.ToList();
+                try {Saved.Identify(own);Saved.OpenCraft(craft.Key);Fitting.LegacyKeys(own);}
+                catch(Exception e){Plugin.Log.LogWarning("Cannot identify "+craft.Key+" / "+e.Message);continue;}
+                if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
                 var pending=new Dictionary<Slot,List<Store>>();
                 foreach(var slot in own)
                 {
                     if(!p.Added.TryGetValue(slot.index,out var additions) || p.Groups[slot.index]!=slot.set)continue;
                     var guide=slot.usual;
                     if(guide.Count==0)continue;
+                    var min=Fitting.Low(guide);var max=Fitting.High(guide);
+                    if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
                     foreach(var w in additions)
                     {
                         if(!byMount.TryGetValue(w,out Store s) || s.parts.Count==0)continue;
-                        string why=Fitting.Size(s,guide);
+                        string why=Fitting.Size(s,min,max);
                         if(s.launch.Any(d=>!guide.Any(g=>g.launch.Contains(d))))why="launch direction";
                         if(p.Mode==FitMode.Realistic && !Plugin.Equipment(w))
                             why=why ?? (!Fitting.CanJudge(slot) ? "insufficient examples" : Fitting.Reject(s,slot,guide,own));
@@ -119,7 +134,8 @@ namespace ULRML.Fit
                         else results[(slot.set,w)]="cache miss without graphics device";
                     }
                 }
-                if(pending.Count==0)continue;
+                if(pending.Count==0){warm++;Saved.SaveCraft();continue;}
+                cold++;
                 Plugin.Progress(craft.Key);
                 foreach(var store in pending.SelectMany(q=>q.Value.Concat(q.Key.usual)).Distinct())
                 {
@@ -128,7 +144,7 @@ namespace ULRML.Fit
                         try {shapes[store]=ClipCheck.ReadShape(store);}
                         catch(Exception ex){Plugin.Log.LogWarning("Unreadable shape "+store.key+" / "+ex.Message);}
                     }
-                    if(frame.ElapsedMilliseconds>6){yield return null;frame.Restart();}
+                    if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
                 }
                 var jobs=new List<(Slot slot,ClipCheck check,List<Store> guide,List<Store> candidates)>();
                 bool Valid(Store s)=>shapes.TryGetValue(s,out var sh) && sh.triangles.Length>=3;
@@ -146,10 +162,11 @@ namespace ULRML.Fit
                     }
                 }
                 catch(Exception ex){Plugin.Log.LogWarning(craft.Key+" skipped / "+ex.Message);jobs.Clear();}
-                if(jobs.Count==0)continue;
+                if(jobs.Count==0){Saved.SaveCraft();MeshReader.Forget();continue;}
+                if(Plugin.CatalogueChanged){Saved.SaveCraft();break;}
                 yield return null;
                 var answer=new string[jobs.Count][];
-                var parallel=new ParallelOptions{MaxDegreeOfParallelism=Math.Max(1,Math.Min(6,Environment.ProcessorCount/2))};
+                var parallel=new ParallelOptions{MaxDegreeOfParallelism=Math.Max(1,Math.Min(3,Environment.ProcessorCount/3))};
                 // Mesh reads, transforms, cache I/O and Unity object comparisons stay on the main thread.
                 var task=Task.Run(()=>Parallel.For(0,jobs.Count,parallel,i=>{
                     var job=jobs[i];
@@ -157,7 +174,11 @@ namespace ULRML.Fit
                     answer[i]=job.candidates.Select(s=>job.check.Reject(s,job.guide)).ToArray();
                 }));
                 while(!task.IsCompleted)yield return null;
-                if(task.IsFaulted){Plugin.Log.LogWarning(craft.Key+" / "+task.Exception.GetBaseException().Message);continue;}
+                if(task.IsFaulted)
+                {
+                    Plugin.Log.LogWarning(craft.Key+" / "+task.Exception.GetBaseException().Message);
+                    Saved.SaveCraft();MeshReader.Forget();continue;
+                }
                 for(int i=0;i<jobs.Count;i++)
                 for(int j=0;j<answer[i].Length;j++)
                 {
@@ -167,12 +188,14 @@ namespace ULRML.Fit
                     boundsWarnings.TryGetValue(key,out var warning);
                     results[key]=why==null ? warning : "warning "+why;
                 }
+                Saved.SaveCraft();
                 MeshReader.Forget();
+                yield return null;
                 frame.Restart();
             }
-            if(checkedPairs>0)Saved.Save();
+            var interrupted=Plugin.CatalogueChanged;
             MeshReader.Forget();
-            Plugin.Log.LogInfo($"Fitting complete. {checkedPairs} pairs measured, {cached} reused from cache.");
+            Plugin.Log.LogInfo($"Fitting {(interrupted?"interrupted":"complete")} in {total.ElapsedMilliseconds} ms. {checkedPairs} pairs measured, {cached} reused ({Saved.Imported} migrated). Aircraft: {warm} fully cached, {cold} with misses.");
         }
         internal static Entry Find(HardpointSet set)
         {

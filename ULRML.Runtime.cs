@@ -24,6 +24,18 @@ namespace ULRML
             active.nextReport=Time.unscaledTime+5;
             active.Status("Checking fit for "+Cell(aircraftId)+". Wait for the final report.");
         }
+        static void BeforeCollect(System.Collections.Generic.List<INetworkDefinition> __1,out int __state)
+        {__state=__1?.Count??-1;}
+        static void AfterCollect(Blueprinter.LoadedBundle __0,System.Collections.Generic.List<INetworkDefinition> __1,int __state)
+        {
+            try{Fit.Saved.Record(__0,__1,__state);}
+            catch(Exception ex){Log.LogWarning("Bundle revision unavailable: "+ex.Message);}
+        }
+        partial void RegisterSources()
+        {
+            try{Hook(typeof(Blueprinter.Ops.EncyclopediaLoader),"Collect","BeforeCollect","AfterCollect",null);}
+            catch(Exception e){Warn("Using runtime geometry stamps only: "+e.Message);}
+        }
         partial void ConfigureRuntime()
         {
             Log=Logger;
@@ -61,8 +73,7 @@ namespace ULRML
                 Hook(typeof(AircraftSelectionMenu),"DisplayInfo","SafeDisplay","Description",null);
             if(strictNetwork)Logger.LogWarning("Matching peer check enabled. Enabled hosts require matching plans before joining.");
         }
-        partial void StopRuntime(){if(panel)Destroy(panel);Fit.Library.Reset();}
-        partial void BeginChecks(){fitting=Fit.Library.Work(plans);}
+        partial void StopRuntime(){if(panel)Destroy(panel);Fit.Library.Reset();Fit.Saved.ClearSources();}
         partial void Decision(HardpointSet set,WeaponMount w,ref string result){result=Fit.Library.Result(set,w);}
         partial void TrackLists(bool enabled){Fit.Library.Track(enabled,plans.Values);}
         static T ReadField<T>(object target,string field) where T:class

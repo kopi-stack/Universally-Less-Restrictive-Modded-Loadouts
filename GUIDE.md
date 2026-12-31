@@ -1,8 +1,16 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.4.8 | Nuclear Option 0.35.4 | Experimental build**
+**ULRML 0.4.9 | Nuclear Option 0.35.4 | Experimental build**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
+
+## Changes in 0.4.9
+
+The first launch checks for usable 0.4.8 results. Keep the old cache while upgrading. Completed aircraft are now saved individually. The next launch reuses unchanged station and weapon combinations, including previous rejections. Store dimensions are saved separately. Changing a guide weapon can also affect the stations which use that weapon as a reference.
+
+ULRML still enumerates the live catalogue, checks station options, model metadata and settings, and validates multiplayer IDs. It skips detailed triangle comparisons for recognised pairs. The scan yields between batches, uses at most three geometry workers and rechecks the catalogue while work is in progress. One large mesh read or a game asset cleanup can still take longer than a frame.
+
+Look in BepInEx/LogOutput.log for **Weapon profiles**, **Fitting complete** and **Scan finished**. A scan step is one main-thread iteration. Elapsed scan time includes waiting for workers and other frames. It does not measure input latency. Separate missions can use the same plan until content changes.
 
 ## Changes in 0.4.8
 
@@ -110,9 +118,11 @@ The adapter checks power and component requirements for Aryx jammer pods, the st
 
 ## Reports and cache
 
-**BepInEx/config/ULRML/Compatibility.tsv** shows additions, limits, rejected pairs, warnings and review-only candidates. A proposed choice becomes usable only after session activation. Check the applied count in **Session.txt**.
+**BepInEx/config/ULRML/Compatibility.tsv** shows additions, limits, rejected pairs, warnings and review-only candidates. A proposed choice becomes usable only after session activation. Check the applied count in **Session.txt**. The report updates in the background and may briefly show the previous plan.
 
-**BepInEx/cache/ULRML-fit-040.txt** stores completed fit decisions. Close the game and remove this cache to force a fresh scan after an aircraft model or animation change. Cache fingerprints cannot detect every possible geometry change. Interrupted scans may need to repeat work. Flight testing remains necessary. Mesh sampling and estimated positions for moving parts cannot prove clean separation, prevent all clipping or repair an aircraft's own release logic.
+**BepInEx/cache/ULRML-profiles-049/** contains weapons.dat, an air-*.dat file for each aircraft with saved decisions, and a migration marker after a completed upgrade session. Keep ULRML-fit-040.txt in place through the first clean exit. Mod packs that register later in the same session can still reuse matching old entries. The files contain measurements and fit decisions, never models. A checksum failure discards the affected file. The game assembly and fitting rules form the cache revision. For Blueprinter registrations the mod uses the source name, declared version and available file size and modification time. Runtime-only changes rely on model, station and store metadata. Changes which preserve these properties, such as some vertex-only edits, can escape detection. Legacy imports can only match the information older builds saved.
+
+For a clean rebuild, close the game and move both ULRML-profiles-049 and ULRML-fit-040.txt out of BepInEx/cache. Leave BepInEx/config/ULRML alone to preserve presets. Test unfamiliar combinations in flight. Geometry checks cannot guarantee clean separation.
 
 ## Multiplayer
 
@@ -120,7 +130,7 @@ Use matching plugins, content packs and settings. Steam friends mode remains the
 
 **RequireMatchingPeers = true** under [Session] opts into an experimental alternative on both host and clients. It compares the protocol and effective plan during joining. Enabled hosts refuse clients without a matching response, including peers still scanning. Wait for both scans before joining. This is a compatibility check. It does not authenticate mod contents. It does not continuously renegotiate during an ongoing session. Restart the session after changing packs.
 
-Dedicated batch-mode servers require both **EnableWhenHosting** and **RequireMatchingPeers**. A graphics-free server needs a copy of the matching ULRML cache generated on a graphical client with identical content. Uncached combinations are skipped. Live neighbouring geometry checks require graphics. Leave AI additions off for headless sessions.
+Dedicated batch-mode servers require both **EnableWhenHosting** and **RequireMatchingPeers**. A graphics-free server needs the ULRML-profiles-049 folder generated on a graphical client with matching content and bundle timestamps. Uncached combinations are skipped. Live neighbouring geometry checks require graphics. Leave AI additions off for headless sessions.
 
 ## Build, testing and credit
 

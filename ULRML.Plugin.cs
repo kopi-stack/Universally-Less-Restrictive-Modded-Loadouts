@@ -20,7 +20,7 @@ namespace ULRML
     [BepInDependency("com.nikkorap.blueprinter","2.2.2")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
-        internal const string Release="0.4.8";
+        internal const string Release="0.4.9";
         const string Id="ulrml.loadouts";
         const string Cap="P220_capPack", Internal="Aryx_SmallJammingPod_Internal",
             External="Aryx_SmallJammingPod", Full="JammingPod1";
@@ -68,10 +68,14 @@ namespace ULRML
         System.Collections.IEnumerator fitting;
         int candidateCount,definitionCount;
         float settleAgain;
+        partial void RegisterSources();
         partial void ConfigureRuntime();
         partial void StartRuntime();
         partial void StopRuntime();
-        partial void BeginChecks();
+        readonly System.Diagnostics.Stopwatch stepTimer=new System.Diagnostics.Stopwatch();
+        readonly System.Diagnostics.Stopwatch scanTimer=new System.Diagnostics.Stopwatch();
+        long longestSlice;
+        int slowSlices;
         partial void TrackLists(bool enabled);
         bool LoadSettings()
         {
@@ -113,6 +117,7 @@ namespace ULRML
             patches=new Harmony(Id);
             try
             {
+                RegisterSources();
                 Patch(typeof(Encyclopedia),"AfterLoad",Type.EmptyTypes,"Capture",null,null);
                 Patch(typeof(Blueprinter.Ops.EncyclopediaLoader),"AddUnit",new Type[]{typeof(Encyclopedia),typeof(UnitDefinition)},null,"AddedUnit",null);
                 Patch(typeof(Blueprinter.Ops.EncyclopediaLoader),"AddWeaponMount",new Type[]{typeof(Encyclopedia),typeof(WeaponMount)},null,"AddedWeapon",null);
@@ -207,6 +212,7 @@ namespace ULRML
                         PrimroseHook(typeof(Hardpoint),"RemoveMount",true,"PreRemoveMount");}
             catch {return false;}
         }
+        internal static void WarnOnce(string message){if(active!=null)active.Warn(message);}
         void Warn(string message)
         {
             if(warnings.Add(message)) Logger.LogWarning(message);
@@ -247,20 +253,82 @@ namespace ULRML
             return false;
         }
 
+        // Check counts while a job is running. Never cancel in the middle of a worker accessing shapes.
+        float nextOptionCheck;
+        internal static bool CatalogueChanged
+        {
+            get
+            {
+                var p=active;
+                if(p==null || p.quitting || p.CatalogueStale())return true;
+                if(Time.unscaledTime<p.nextOptionCheck)return false;
+                p.nextOptionCheck=Time.unscaledTime+2f;
+                if(!p.OptionsChanged())return false;
+                p.dirty=true;
+                return true;
+            }
+        }
+        INetworkDefinition[] knownIndices;
+        // Some mission plugins append non-loadout entries. An unchanged prefix leaves all existing IDs valid.
+        bool IndexChanged(Encyclopedia enc,bool verify=false)
+        {
+            var current=enc.IndexLookup;
+            if(!verify && current.Count==indices)return false;
+            if(knownIndices==null || current.Count<knownIndices.Length)return true;
+            for(int i=0;i<knownIndices.Length;i++)
+                if(!ReferenceEquals(knownIndices[i],current[i]))return true;
+            if(current.Count==indices)return false;
+            for(int i=knownIndices.Length;i<current.Count;i++)
+                if(current[i] is AircraftDefinition || current[i] is WeaponMount)return true;
+            knownIndices=current.ToArray();
+            indices=current.Count;
+            return false;
+        }
+        bool CatalogueStale()
+        {
+            return dirty || !book || book!=Encyclopedia.i || book.weaponMounts==null ||
+                book.aircraft==null || book.IndexLookup==null || book.weaponMounts.Count!=weapons ||
+                book.aircraft.Count!=aircraft || IndexChanged(book) ||
+                Blueprinter.Api.CurrentState!=Blueprinter.Api.State.Ready;
+        }
+        readonly Dictionary<HardpointSet,WeaponMount[]> scannedOptions=new Dictionary<HardpointSet,WeaponMount[]>();
+        bool OptionsChanged()
+        {
+            foreach(var pair in scannedOptions)
+            {
+                var now=pair.Key.weaponOptions;
+                if(now==null || now.Count!=pair.Value.Length)return true;
+                for(int i=0;i<now.Count;i++)if(!ReferenceEquals(now[i],pair.Value[i]))return true;
+            }
+            return false;
+        }
         void Update()
         {
             if(active!=this || quitting) return;
+            var error=System.Threading.Interlocked.Exchange(ref reportError,null);
+            if(error!=null)Warn("Unable to write report: "+error);
             if(liveEdits && !SamePeer()) { DisablePlan(); Status("Waiting for a connected player."); }
             if(fitting!=null)
             {
                 try
                 {
-                    if(!fitting.MoveNext())
+                    stepTimer.Restart();
+                    bool more=fitting.MoveNext();
+                    long elapsed=stepTimer.ElapsedMilliseconds;
+                    longestSlice=Math.Max(longestSlice,elapsed);
+                    if(elapsed>=16)slowSlices++;
+                    if(!more)
                     {
                         fitting=null;
                         if(Time.unscaledTime>=settleAgain)settleAgain=0;
-                        if(dirty || !book || book!=Encyclopedia.i || book.weaponMounts.Count!=weapons || book.aircraft.Count!=aircraft || book.IndexLookup.Count!=indices){dirty=true;return;}
+                        if(CatalogueStale() || IndexChanged(book,true) || OptionsChanged())
+                        {
+                            Logger.LogInfo("Catalogue changed during fit. Keeping completed profiles and waiting for a stable catalogue.");
+                            dirty=true;next=0;return;
+                        }
                         FinishPlan(); SyncPlan();
+                        Logger.LogInfo("Scan finished after "+scanTimer.ElapsedMilliseconds+" ms. Longest main-thread scan step "+
+                            longestSlice+" ms, "+slowSlices+" steps >=16 ms. Report and activation "+(stepTimer.ElapsedMilliseconds-elapsed)+" ms.");
                     }
                 }
                 catch(Exception e)
@@ -291,18 +359,31 @@ namespace ULRML
             if(settleAgain>0 && Time.unscaledTime>=settleAgain)
             {
                 settleAgain=0;
-                if(!liveEdits && !everActive)dirty=true;
+                if(!liveEdits && !everActive && OptionsChanged())dirty=true;
             }
             if(dirty || !ready || enc!=book || enc.aircraft.Count!=aircraft || enc.weaponMounts.Count!=weapons ||
-                enc.IndexLookup.Count!=indices)
+                IndexChanged(enc,true))
             {
                 book=enc; aircraft=enc.aircraft.Count; weapons=enc.weaponMounts.Count; indices=enc.IndexLookup.Count;
+                knownIndices=enc.IndexLookup.ToArray();
                 DisablePlan();dirty=false;ready=true;pending=true;settle=Time.unscaledTime+2f;
             }
             if(!pending){SyncPlan();return;}
             if(!immediate && Time.unscaledTime<settle) return;
             pending=false;
-            try { Scan(); if(fitting==null)SyncPlan(); } catch { DisablePlan();plans.Clear();signature=null;ready=false;Status("Scan failed. See LogOutput.log.");throw; }
+            try
+            {
+                DisablePlan();signature=null;proposed=0;
+                scanTimer.Restart();longestSlice=0;slowSlices=0;
+                fitting=Scan();
+#if OFFLINE
+                while(fitting.MoveNext()){}
+                fitting=null;FinishPlan();SyncPlan();
+#else
+                Status("Checking physical fit. Original choices remain available.");
+#endif
+            }
+            catch { fitting=null;DisablePlan();plans.Clear();signature=null;ready=false;Status("Scan failed. See LogOutput.log.");throw; }
         }
         WeaponMount Find(string key,bool enabled)
         {
@@ -390,9 +471,10 @@ namespace ULRML
             var root=d.unitPrefab.GetComponent<Aircraft>();
             return root ? root : d.unitPrefab.GetComponentInChildren<Aircraft>(true);
         }
-        void Scan()
+        System.Collections.IEnumerator Scan()
         {
-            DisablePlan(); signature=null; plans.Clear();rows.Clear();rejected.Clear();
+            plans.Clear();rows.Clear();rejected.Clear();
+            var frame=System.Diagnostics.Stopwatch.StartNew();
             rows.Add("Aircraft\tGroup\tStatus\tDetails");
             WeaponMount cap=Find(Cap,caps),inside=Find(Internal,bays),outside=Find(External,pylons),
                 large=Find(Full,pylons && full);
@@ -411,13 +493,26 @@ namespace ULRML
                 }
                 catch(Exception e){Warn(d.jsonKey+" inspection failed: "+e.Message);}
             }
+            scannedOptions.Clear();
+            foreach(var set in seen)if(set.weaponOptions!=null)scannedOptions[set]=set.weaponOptions.ToArray();
+            yield return null;
+            if(CatalogueStale())yield break;
             var catalogue=Catalogue(list,duplicate,shared);
+            yield return null;
+            frame.Restart();
             bool auto=Config.SaveOnConfigSet;
             try
             {
-                Config.SaveOnConfigSet=false;
                 foreach(var d in list)
                 {
+                    if(frame.ElapsedMilliseconds>=2)
+                    {
+                        Config.SaveOnConfigSet=auto;
+                        yield return null;
+                        frame.Restart();
+                    }
+                    if(CatalogueStale())yield break;
+                    Config.SaveOnConfigSet=false;
                     try
                     {
                         if(duplicate.Contains(d.jsonKey) || exclude.Contains(d.jsonKey))
@@ -434,13 +529,19 @@ namespace ULRML
             }
             finally {Config.SaveOnConfigSet=auto;}
             definitionCount=list.Count;candidateCount=count;
-            proposed=0;BeginChecks();
-            if(fitting==null) FinishPlan();
-            else Status("Checking physical fit. Original choices remain available.");
+            yield return null;
+#if !OFFLINE
+            if(CatalogueStale() || OptionsChanged()){dirty=true;yield break;}
+            nextOptionCheck=Time.unscaledTime+2f;
+            var geometry=Fit.Library.Work(plans);
+            while(geometry.MoveNext())yield return null;
+            if(CatalogueStale() || OptionsChanged()){dirty=true;yield break;}
+#endif
+            var groups=FinaliseGroups();
+            while(groups.MoveNext())yield return null;
         }
         void FinishPlan()
         {
-            FinaliseGroups();
             int total=plans.Values.Sum(p=>p.Added.Values.Sum(v=>v.Count));
             proposed=total;
             signature=Fingerprint();
@@ -449,13 +550,37 @@ namespace ULRML
             if(signature!=lastScan) Logger.LogInfo(summary);
             lastScan=signature;
             Row("#summary","-",audit?"audit":"plan",summary+" "+signature);
+            string dir=Path.Combine(Paths.ConfigPath,"ULRML");
+            var snapshot=rows.ToArray();
+            rows.Clear();
+#if OFFLINE
+            WriteReport(dir,snapshot);
+#else
+            // Serialise immutable snapshots in scan order without blocking Unity on disk I/O.
+            reportTask=reportTask.ContinueWith(_=>WriteReport(dir,snapshot),System.Threading.Tasks.TaskScheduler.Default);
+            Fit.Saved.PlanCompleted();
+#endif
+        }
+        string reportError;
+#if !OFFLINE
+        System.Threading.Tasks.Task reportTask=System.Threading.Tasks.Task.CompletedTask;
+#endif
+        void WriteReport(string dir,string[] snapshot)
+        {
             try
             {
-                string dir=Path.Combine(Paths.ConfigPath,"ULRML");
                 Directory.CreateDirectory(dir);
-                File.WriteAllLines(Path.Combine(dir,"Compatibility.tsv"),rows.ToArray(),new System.Text.UTF8Encoding(true));
+                string file=Path.Combine(dir,"Compatibility.tsv");
+                string tmp=file+"."+Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllLines(tmp,snapshot,new System.Text.UTF8Encoding(true));
+                    if(File.Exists(file))File.Replace(tmp,file,null);
+                    else File.Move(tmp,file);
+                }
+                finally {if(File.Exists(tmp))File.Delete(tmp);}
             }
-            catch(Exception e){Warn("Unable to write report: "+e.Message);}
+            catch(Exception e){System.Threading.Interlocked.Exchange(ref reportError,e.Message);}
         }
         static string Cell(string s)
         {
@@ -539,6 +664,9 @@ namespace ULRML
         void OnApplicationQuit()
         {
             quitting=true;
+#if !OFFLINE
+            if(fitting==null && !pending && !dirty)Fit.Saved.EndMigration();
+#endif
             DisablePlan();
             Status("Stopped. Original options restored.");
         }

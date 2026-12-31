@@ -12,7 +12,7 @@ namespace ULRML.Fit
     internal class Store
     {
         internal WeaponMount mount;
-        internal string key, name, type, print;
+        internal string key, name, type, print, previous;
         internal bool special, nuclear, bomb;
         /// <summary>Whether any aircraft carries it in a bay with doors, or outside one.</summary>
         internal bool usedInside, usedOutside;
@@ -40,7 +40,7 @@ namespace ULRML.Fit
     internal class Slot
     {
         internal AircraftDefinition craft;
-        internal string craftKey, print;
+        internal string craftKey, print, previous;
         internal int index;
         internal HardpointSet set;
         internal List<Store> approved;
@@ -97,6 +97,27 @@ namespace ULRML.Fit
             Matrix4x4 toHardpoint = Matrix4x4.TRS(prefab.transform.localPosition, prefab.transform.localRotation, prefab.transform.localScale)
                 * prefab.transform.worldToLocalMatrix;
             store.parts = Parts(prefab.transform, toHardpoint, null);
+            store.print=Saved.WeaponKey(store);
+            if(store.parts.Count>0 && !Saved.Bounds(store))
+            {
+                MeasureBounds(store);
+                Saved.SaveBounds(store);
+            }
+            // The game can't mount a weapon that has no data. One aircraft mod has such a missile in a rack of three.
+            store.special = store.parts.Count == 0 || weapons.Any(w => w.info == null) || mount.radar || mount.Cargo || mount.Troops
+                || mount.tailHook || mount.slingloadHook || mount.countermeasure && weapons.Length > 0 || mount.GunAmmo
+                || prefab.GetComponentInChildren<UnitPart>(true) != null
+                || weapons.Any(w => w is MountedUnit || w is MountedJATO || w is MountedTroops || w is UnitCargo)
+                || mount.NotAllowed(false);
+            store.unarmed = weapons.Length == 0;
+            store.turret = mount.turret || prefab.GetComponentInChildren<Turret>(true) != null;
+            if(Saved.Migrating)store.previous = Saved.Print($"{store.key} {store.name} {mount.ammo} {store.low:F3} {store.high:F3} {Mathf.RoundToInt(store.mass)} {store.special} "
+                + string.Join(";",store.parts.Select(p=>p.mesh.vertexCount+"@"+p.place.ToString("F4"))));
+            return store;
+        }
+
+        static void MeasureBounds(Store store)
+        {
             store.low = Vector3.one * float.MaxValue;
             store.high = -store.low;
             foreach ((Mesh mesh, Matrix4x4 place) in store.parts)
@@ -107,17 +128,6 @@ namespace ULRML.Fit
                     store.low = Vector3.Min(store.low, point);
                     store.high = Vector3.Max(store.high, point);
                 }
-            // The game can't mount a weapon that has no data. One aircraft mod has such a missile in a rack of three.
-            store.special = store.parts.Count == 0 || weapons.Any(w => w.info == null) || mount.radar || mount.Cargo || mount.Troops
-                || mount.tailHook || mount.slingloadHook || mount.countermeasure && weapons.Length > 0 || mount.GunAmmo
-                || prefab.GetComponentInChildren<UnitPart>(true) != null
-                || weapons.Any(w => w is MountedUnit || w is MountedJATO || w is MountedTroops || w is UnitCargo)
-                || mount.NotAllowed(false);
-            store.unarmed = weapons.Length == 0;
-            store.turret = mount.turret || prefab.GetComponentInChildren<Turret>(true) != null;
-            store.print = Saved.Print($"{store.key} {store.name} {mount.ammo} {store.low:F3} {store.high:F3} {Mathf.RoundToInt(store.mass)} {store.special} "
-                + string.Join(";",store.parts.Select(p=>p.mesh.vertexCount+"@"+p.place.ToString("F4"))));
-            return store;
         }
 
         private static readonly AccessTools.FieldRef<MountedMissile, MountedMissile.RailDirection> RailDirection =
@@ -191,6 +201,11 @@ namespace ULRML.Fit
                 }
             }
             foreach (Slot slot in slots)
+            {
+                bool among = slot.approved.Count(s => s.type == nameof(MountedMissile)) >= EnoughToJudge;
+                bool alone=OnlyMissiles(slot);
+                bool off=slot.set.hardpoints.Any(h => h.transform != null &&
+                    Mathf.Abs(slot.craft.unitPrefab.transform.InverseTransformPoint(h.transform.position).x) > Centre);
                 foreach (Store store in slot.approved)
                 {
                     store.uses++;
@@ -198,33 +213,32 @@ namespace ULRML.Fit
                         store.usedInside = true;
                     else
                         store.usedOutside = true;
-                    bool among = slot.approved.Count(s => s.type == nameof(MountedMissile)) >= EnoughToJudge;
-                    store.usedAlone |= OnlyMissiles(slot);
+                    store.usedAlone |= alone;
                     if (among)
                         store.usedAsStore = true;
-                    if (slot.set.hardpoints.Any(h => h.transform != null
-                        && Mathf.Abs(slot.craft.unitPrefab.transform.InverseTransformPoint(h.transform.position).x) > Centre))
+                    if (off)
                     {
                         store.usedOffCentre = true;
                         if (among && !slot.inside)
                             store.pod = store.turret || store.unarmed;
                     }
                 }
+            }
             foreach (Store store in stores)
                 store.special |= (store.turret || store.unarmed) && !store.pod;
             // Some bays have no doors of their own.
             foreach (Slot slot in slots)
                 if (!slot.inside && slot.usual.Count > 0 && slot.usual.Count(s => s.usedInside) * 2 > slot.usual.Count)
                     slot.inside = true;
-            foreach (IGrouping<string, Slot> craft in slots.GroupBy(s => s.craftKey))
-            {
-                string print = Saved.Print(craft.Key + string.Join(";", craft.Select(s => $"{s.set.name}:{string.Join(",", s.approved.Select(a => a.print))}:"
-                    + string.Join(",", s.set.hardpoints.Select(h => h.transform == null ? "" : (s.craft.unitPrefab.transform.worldToLocalMatrix*h.transform.localToWorldMatrix).ToString("F4")))))
-                    + craft.First().craft.unitPrefab.GetComponentsInChildren<MeshFilter>(true).Sum(m => m.sharedMesh == null ? 0L : m.sharedMesh.vertexCount));
-                foreach (Slot slot in craft)
-                    slot.print = print;
-            }
             return slots;
+        }
+        internal static void LegacyKeys(List<Slot> craft)
+        {
+            if(!Saved.CanImport(craft[0].craft) || craft.Any(s=>s.approved.Any(a=>!Saved.CanImport(a.mount))))return;
+            string print = Saved.Print(craft[0].craftKey + string.Join(";", craft.Select(s => $"{s.set.name}:{string.Join(",", s.approved.Select(a => a.previous))}:"
+                + string.Join(",", s.set.hardpoints.Select(h => h.transform == null ? "" : (s.craft.unitPrefab.transform.worldToLocalMatrix*h.transform.localToWorldMatrix).ToString("F4")))))
+                + craft[0].craft.unitPrefab.GetComponentsInChildren<MeshFilter>(true).Sum(m => m.sharedMesh == null ? 0L : m.sharedMesh.vertexCount));
+            foreach (Slot slot in craft)slot.previous=print;
         }
 
         internal static bool CanJudge(Slot slot) => (slot.usual.Count >= EnoughToJudge || OnlyMissiles(slot))
@@ -278,7 +292,11 @@ namespace ULRML.Fit
 
         internal static string Size(Store store,List<Store> guide)
         {
-            Vector3 room = Vector3.one * ExtraRoom, low = Low(guide) - room, high = High(guide) + room;
+            return Size(store,Low(guide),High(guide));
+        }
+        internal static string Size(Store store,Vector3 guideLow,Vector3 guideHigh)
+        {
+            Vector3 room = Vector3.one * ExtraRoom, low = guideLow - room, high = guideHigh + room;
             for (int axis = 0; axis < 3; axis++)
                 if (store.low[axis] < low[axis] || store.high[axis] > high[axis])
                     return "too big";

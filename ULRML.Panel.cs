@@ -306,7 +306,7 @@ namespace ULRML
                     Message("Keep current at "+numbers+" and load the rest?\n"+p.Keys[selected],true);
                 }
                 else Message("Too many missing stores. Check the game log.",true);
-                Plugin.Log.LogWarning("Preset "+preview.Id+" / "+p.Source+" / "+p.Name+
+                Plugin.WarnOnce("Preset "+preview.Id+" / "+p.Source+" / "+p.Name+
                     " missing "+String.Join(", ",missing.Select(i=>(i+1)+"="+p.Keys[i]).ToArray()));
             }
             catch(Exception e){Message(e.Message,true);Plugin.Log.LogWarning("Preset: "+e.Message);}

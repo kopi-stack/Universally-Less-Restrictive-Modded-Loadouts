@@ -1,10 +1,14 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.4.8** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Pre-release
+**ULRML 0.4.9** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Pre-release
 
-[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.8.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [All releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases) · [Report a problem](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/issues)
+[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.9.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
 
 ULRML lets compatible aircraft use more of the racks already installed in your game. Pick a weapon in the standard hangar, compare quantities for each mount and save a loadout for that aircraft. ULRML checks station limits and physical fit. It cannot guarantee that every combination will clear the airframe in flight.
+
+## What changed
+
+ULRML saves weapon dimensions and fit results for each aircraft. Unchanged combinations skip detailed mesh checks on later launches. The game still needs to load its catalogue. Keep the old fit cache through your first session so late-loading packs can use it too. Compare the scan counters over two identical launches. See [cache behaviour and recovery](GUIDE.md#reports-and-cache).
 
 ## Install or upgrade
 
@@ -26,10 +30,11 @@ Match the DLL, packs and settings. Wait for each player to finish scanning. Stea
 
 ## Release history
 
-Use 0.4.8 for the latest preset controls. Earlier builds are available for groups that need to stay on the same version.
+Earlier builds are available for groups that need to stay on the same version.
 
 | Version | Changes |
 | --- | --- |
+| [0.4.9](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.9.0) | Saves aircraft and weapon profiles, detects replaced mount IDs, writes reports in the background and logs scan timings. |
 | [0.4.8](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.8.0) | Adds Delete and Confirm to every preset row. Imported entries also have Hide and Restore. Source files from other mods stay intact. |
 | [0.4.7](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.7.0) | Enables AutoFitRacks by default in Balanced, reuses station lookups, fixes chat focus while typing and adds local preset deletion. Imported rows have Hide. |
 | [0.4.5](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.5.0) | Adds a payload card with descriptions and station limits, plus a scrollable preset panel with support for older saves. |
@@ -37,6 +42,6 @@ Use 0.4.8 for the latest preset controls. Earlier builds are available for group
 
 ## Source and credits
 
-See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The manifest includes the SHA-256 checksum of the DLL.
+See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The manifest includes the release URL and SHA-256 checksum. This pre-release has passed offline checks. In-game validation is still needed.
 
 This AI-assisted mod adapts fitting, menu, AI, caching and multiplayer code from [Echocean20/MoreLoadouts v1.6.0](https://github.com/Echocean20/MoreLoadouts/tree/v1.6.0). Its [MIT notice](Fitting/LICENSE) is also embedded in the DLL. Cargo Manager Plus inspired the panel styling. The preset reader supports Legacy and Spiny files. [Third-party notices](THIRD_PARTY_NOTICES.md)

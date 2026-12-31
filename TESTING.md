@@ -1,8 +1,15 @@
-# ULRML 0.4.8 verification
+# ULRML 0.4.9 verification
 
 ## Offline
 
 Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses the installed game, BepInEx and Blueprinter. Simulated tests exercise station rules, quantity and mass limits, equipment, rollback, profile choices and peer decisions. Geometry tests exercise the production triangle grid and intersection code using synthetic data with translation-only transforms. The preview fixture runs the production preset transaction against simulated selectors, including missing imported stores, stale approvals, chat focus state and a failed refuel after the model update. These tests do not instantiate Unity or a live network.
+
+## Profile checks in game
+
+- [ ] Keep the old fit file. Launch with the intended packs, wait for Fitting complete, and record the measured, reused, migrated and fully cached counts. Confirm the module activates during an opted-in solo session.
+- [ ] Restart with the same packs. Expect fewer measurements or none if every fit was already cached. Compare the proposed counts, active count and digest. Compare the same mission and map settings.
+- [ ] Quit during an incomplete scan, then confirm that already completed aircraft remain cached. Test one new aircraft and one changed rack separately. Verify affected stations are checked and unrelated profiles remain usable.
+- [ ] Confirm deactivated mods vanish from the active menu and that returning to the menu and starting a second mission can reuse the same plan. Test live multiplayer only with matching builds.
 
 ## Upgrade checks
 
@@ -29,7 +36,7 @@ Run build.ps1 and test.ps1 from separate PowerShell 7 sessions. The build uses t
 
 ## Private flight before multiplayer
 
-- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.8 and patch errors.
+- [ ] Keep one ULRML DLL. Disable standalone MoreLoadouts, MWCMA and Universal EA. Check LogOutput.log for 0.4.9 and patch errors.
 - [ ] Wait for the first scan. Check Compatibility.tsv for expected rejections and Session.txt for the active count. Restart with identical packs and compare cached pair counts and plan ID.
 - [ ] Confirm normal aircraft selection, no custom planner, correct native dropdown selection, hide / restore, quantity hints and recovery after hovering over Undertow DCB200 or DCB500.
 - [ ] Try a heater bay, a tip rail and a conventional internal bay. Cycle gear, flaps and doors. Fire every store, check for residual models, then rearm and reload a disposable preset.

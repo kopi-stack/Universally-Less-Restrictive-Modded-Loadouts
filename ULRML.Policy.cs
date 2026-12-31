@@ -27,10 +27,12 @@ namespace ULRML
     {
         // Apply the option limit only after physical checks. Otherwise a rejected
         // heavy rack could displace a smaller, usable one before it is measured.
-        void FinaliseGroups()
+        System.Collections.IEnumerator FinaliseGroups()
         {
+            var frame=System.Diagnostics.Stopwatch.StartNew();
             foreach(var pair in plans.ToArray())
             {
+                if(frame.ElapsedMilliseconds>=2){yield return null;frame.Restart();}
                 var plan=pair.Value;
                 foreach(var note in plan.Notes)
                 {

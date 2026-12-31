@@ -97,7 +97,7 @@ namespace ULRML.Fit
 
         private static readonly Type PylonType = AccessTools.Inner(typeof(Hardpoint), "HardpointPylon");
 
-        private static IEnumerable<(bool cargo, WeaponMount mount, Renderer renderer)> PylonsOf(Hardpoint hardpoint)
+        internal static IEnumerable<(bool cargo, WeaponMount mount, Renderer renderer)> PylonsOf(Hardpoint hardpoint)
         {
             if (!(AccessTools.Field(typeof(Hardpoint), "pylonOptions").GetValue(hardpoint) is IEnumerable options))
                 yield break;

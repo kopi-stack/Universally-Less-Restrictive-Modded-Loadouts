@@ -445,6 +445,7 @@ class Test
     }
     static void Main(string[] args)
     {
+        ProfileTests.Run();
         PickerTests();
         PresetTests();
         RackTests();
@@ -492,6 +493,21 @@ class Test
         Check(options.SequenceEqual(original),"hide additions from the normal AI selector");
         var playerOptions=new List<WeaponMount>(external.weaponOptions);Call("FilterAI",external,playerOptions);
         Check(playerOptions.Count==5,"normal player options restored");
+        var previouslyApplied=external.weaponOptions;
+        var at=book.IndexLookup.IndexOf(small);
+        book.IndexLookup[at]=null;
+        Call("Refresh",true);
+        Check(!external.weaponOptions.Contains(small),"same-size catalogue replacement invalidates the old mount");
+        book.IndexLookup[at]=small;
+        Call("Refresh",true);
+        Check(external.weaponOptions.Contains(small),"same-size catalogue restoration re-enables a valid mount");
+        previouslyApplied=external.weaponOptions;
+        book.IndexLookup.Add(null);
+        Call("Refresh",true);
+        Check(Object.ReferenceEquals(previouslyApplied,external.weaponOptions),"ignore unrelated index growth");
+        book.IndexLookup.RemoveAt(book.IndexLookup.Count-1);
+        Call("Refresh",true);
+        Check(!Object.ReferenceEquals(previouslyApplied,external.weaponOptions) && external.weaponOptions.Count==5,"revalidate on lookup shrink");
         var late=Station("Right pylon",basic);Make("LateVariant",late);
         Call("Refresh",true);
         Check(late.weaponOptions.Count==4 && external.weaponOptions.Count==5,"late aircraft and idempotent rescan");
