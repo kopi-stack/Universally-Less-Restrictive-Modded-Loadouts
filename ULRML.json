@@ -29,7 +29,7 @@
       "category": "preRelease",
       "type": "plugin",
       "gameVersion": "0.35.4",
-      "downloadUrl": null,
+      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.5.0.0/ULRML.dll",
       "hash": "sha256:ec5beba0e400a4091142ec8440025a4714d8ef1d19d5e340791a407584c27a69",
       "dependencies": [
         {

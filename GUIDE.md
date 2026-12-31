@@ -1,6 +1,6 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.5.0 | Nuclear Option 0.35.4 | Experimental build**
+**ULRML 0.5.0 | Nuclear Option 0.35.4 | Pre-release**
 
 ULRML shares existing racks between eligible aircraft. It adds no new weapon IDs or ammunition. Aircraft selection, preview and equipping use the game's original controls. A compact panel adds payload information and named loadouts on the right side of the hangar.
 

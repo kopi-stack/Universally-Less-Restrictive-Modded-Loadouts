@@ -1,8 +1,8 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.5.0 local test** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Test build
+**ULRML 0.5.0** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Pre-release
 
-[Previous 0.4.9 DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.4.9.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
+[Download ULRML.dll](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.5.0.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
 
 ULRML lets compatible aircraft use more of the racks already installed in your game. Pick a weapon in the standard hangar, compare quantities for each mount and save a loadout for that aircraft. ULRML checks station limits and physical fit. It cannot guarantee that every combination will clear the airframe in flight.
 
@@ -39,6 +39,7 @@ Earlier builds are available for groups that need to stay on the same version.
 
 | Version | Changes |
 | --- | --- |
+| [0.5.0](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.5.0.0) | Adds preset renaming, native hover limits, duplicate filtering and compatibility checks for legacy aircraft IDs and SAM racks. |
 | [0.4.9](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.9.0) | Saves aircraft and weapon profiles, detects replaced mount IDs, writes reports in the background and logs scan timings. |
 | [0.4.8](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.8.0) | Adds Delete and Confirm to every preset row. Imported entries also have Hide and Restore. Source files from other mods stay intact. |
 | [0.4.7](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/tag/v0.4.7.0) | Enables AutoFitRacks by default in Balanced, reuses station lookups, fixes chat focus while typing and adds local preset deletion. Imported rows have Hide. |
@@ -47,6 +48,6 @@ Earlier builds are available for groups that need to stay on the same version.
 
 ## Source and credits
 
-See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The test manifest records the SHA-256 checksum. There is no public 0.5.0 download yet. This test build has passed offline checks. In-game validation is still needed.
+See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The manifest includes the download URL and SHA-256 checksum. This pre-release passed 234 offline checks and a host-session smoke test. Test individual racks and multiplayer compatibility before relying on a loadout.
 
 This AI-assisted mod adapts fitting, menu, AI, caching and multiplayer code from [Echocean20/MoreLoadouts v1.6.0](https://github.com/Echocean20/MoreLoadouts/tree/v1.6.0). Its [MIT notice](Fitting/LICENSE) is also embedded in the DLL. Cargo Manager Plus inspired the panel styling. The preset reader supports Legacy and Spiny files. [Third-party notices](THIRD_PARTY_NOTICES.md)
