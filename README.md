@@ -1,8 +1,8 @@
 # Universally Less Restrictive Modded Loadouts
 
-**ULRML 0.6.0 airbase service test** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Local test build
+**ULRML 0.6.0** · Nuclear Option 0.35.4 · BepInEx 5 · Blueprinter 2.2.2 · Pre-release
 
-[Published 0.5.0 DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.5.0.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
+[Download 0.6.0 DLL](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.6.0.0/ULRML.dll) · [Setup and settings](GUIDE.md) · [Test checklist](TESTING.md) · [Published releases](https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases)
 
 ULRML lets compatible aircraft use more of the racks already installed in your game. Pick a weapon in the standard hangar, compare quantities for each mount and save a loadout for that aircraft. ULRML checks station limits and physical fit. It cannot guarantee that every combination will clear the airframe in flight.
 
@@ -60,6 +60,6 @@ Earlier builds are available for groups that need to stay on the same version.
 
 ## Source and credits
 
-See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The local preview manifest includes a SHA-256 checksum. The download link above points to 0.5.0. The 0.6.0 preview still needs in-game testing. Test individual racks and multiplayer compatibility before relying on a loadout.
+See the [build guide](GUIDE.md#build-testing-and-credit), [test instructions](TESTING.md) and [release manifest](ULRML.json). The manifest includes the SHA-256 checksum of the published DLL. Test individual racks and multiplayer compatibility before relying on a loadout.
 
 This AI-assisted mod adapts fitting, menu, AI, caching and multiplayer code from [Echocean20/MoreLoadouts v1.6.0](https://github.com/Echocean20/MoreLoadouts/tree/v1.6.0). Its [MIT notice](Fitting/LICENSE) is also embedded in the DLL. Cargo Manager Plus inspired the panel styling. The preset reader supports Legacy and Spiny files. [Third-party notices](THIRD_PARTY_NOTICES.md)

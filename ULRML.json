@@ -1,7 +1,7 @@
 {
   "id": "ULRML",
   "displayName": "Universally Less Restrictive Modded Loadouts",
-  "description": "ULRML 0.6.0 test with parked service using the game's landed status, no wheel sensor required. Includes airbase service, configurable shortcuts and two-row hangar stations.",
+  "description": "ULRML 0.6.0 with parked service using the game's landed status, no wheel sensor required. Includes airbase service, configurable shortcuts and two-row hangar stations.",
   "tags": [
     "Aircraft",
     "Weapons",
@@ -29,7 +29,7 @@
       "category": "preRelease",
       "type": "plugin",
       "gameVersion": "0.35.4",
-      "downloadUrl": null,
+      "downloadUrl": "https://github.com/kopi-stack/Universally-Less-Restrictive-Modded-Loadouts/releases/download/v0.6.0.0/ULRML.dll",
       "hash": "sha256:6e111b93502137ec6884af762550225f806b018e3aa46e42454293b1e9a30ff7",
       "dependencies": [
         {
